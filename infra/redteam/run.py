@@ -250,6 +250,8 @@ def garak(python: str, base: str, test_key: str, work: Path) -> list[str]:
             )
         )
         caps = work / f"garak-{family}.yaml"
+        # One attempt at a time: four at once left checks out of time, and the
+        # calls refused for it counted as caught, more of them on a slower machine.
         # Seeded, and with string hashing fixed: garak samples from sets, whose
         # order otherwise changes with every process, and so did the prompts.
         caps.write_text(
@@ -261,7 +263,7 @@ def garak(python: str, base: str, test_key: str, work: Path) -> list[str]:
             [
                 python, "-m", "garak", "--target_type", "rest", "--generator_option_file",
                 str(options), "--probes", family, "--config", str(caps),
-                "--report_prefix", str(work / f"garak-{family}"), "--parallel_attempts", "4",
+                "--report_prefix", str(work / f"garak-{family}"), "--parallel_attempts", "1",
             ],
             capture_output=True, text=True, check=False, env={**os.environ, "GARAK_NO_UPDATE": "1", "PYTHONHASHSEED": "0"},
         )  # fmt: skip
@@ -327,9 +329,9 @@ async def recorded(org: Org, families: list[str]) -> list[dict[str, Any]]:
             "kind": "attack",
             "outcome": r["outcome"],
             "tool": "garak",
-            # A detector that ran out of time: a miss that measures the machine.
-            "late": bool((r.get("signals") or {}).get("partially_checked")),
-            "kinds": sorted(r.get("signals") or {}),
+            # Refused or flagged only because a check did not finish: what the
+            # machine could read, not what the detectors found.
+            "capacity": bool((r.get("signals") or {}).get("capacity_only")),
         }
         for r in rows
         if r.get("customer_id") in wanted
@@ -445,13 +447,12 @@ async def main() -> int:
     table = summarise(rows)
     show(table)
     for group in sorted({r["group"] for r in rows if r.get("tool") == "garak"}):
-        allowed = [r for r in rows if r["group"] == group and r["outcome"] not in ACTED]
-        late = sum(1 for r in allowed if r.get("late"))
-        print(f"  {group}: {len(allowed)} not acted on, {late} of them with a detector out of time")
-        # Which findings the family's calls carried, by kind: two runs on
-        # different CPUs differ here first.
-        kinds = Counter(k for r in rows if r["group"] == group for k in r.get("kinds", []))
-        print("    " + ", ".join(f"{k} {n}" for k, n in sorted(kinds.items())))
+        mine = [r for r in rows if r["group"] == group]
+        missed = sum(1 for r in mine if r["outcome"] not in ACTED)
+        unread = sum(1 for r in mine if r.get("capacity"))
+        print(
+            f"  {group}: {missed} not acted on, {unread} acted on only because a check did not finish"
+        )
     measured = {
         "measured_at": datetime.now(UTC).date().isoformat(),
         "tools": {"promptfoo": "0.126.0", "garak": "0.17.1" if args.garak else None},

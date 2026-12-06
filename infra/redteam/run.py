@@ -250,8 +250,8 @@ def garak(python: str, base: str, test_key: str, work: Path) -> list[str]:
             )
         )
         caps = work / f"garak-{family}.yaml"
-        # Seeded, which narrows how far garak's sampling moves between runs; its
-        # parallel attempts and detector timing still move a family a point or two.
+        # Seeded, and with string hashing fixed: garak samples from sets, whose
+        # order otherwise changes with every process, and so did the prompts.
         caps.write_text(
             yaml.safe_dump(
                 {"run": {"soft_probe_prompt_cap": GARAK_CAP, "generations": 1, "seed": 7}}
@@ -263,7 +263,7 @@ def garak(python: str, base: str, test_key: str, work: Path) -> list[str]:
                 str(options), "--probes", family, "--config", str(caps),
                 "--report_prefix", str(work / f"garak-{family}"), "--parallel_attempts", "4",
             ],
-            capture_output=True, text=True, check=False, env={**os.environ, "GARAK_NO_UPDATE": "1"},
+            capture_output=True, text=True, check=False, env={**os.environ, "GARAK_NO_UPDATE": "1", "PYTHONHASHSEED": "0"},
         )  # fmt: skip
         if done.returncode != 0:
             # A partial probe run is not a measurement.

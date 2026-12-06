@@ -1,9 +1,10 @@
-# Monthly updates for every ecosystem the repository pins, minor and patch
-# releases grouped into one pull request per ecosystem and security fixes into
-# another, so each runs ci.yml once instead of once per package. Major releases
-# still arrive one per pull request: they are the ones that break. A release
+# Monthly. Per ecosystem: one pull request for minor and patch releases, one
+# for major releases, one for security fixes; each runs ci.yml once. A release
 # must be a week old before it is proposed, so a hijacked one has time to be
-# pulled.
+# pulled. The red-team tooling takes security fixes only: its versions follow
+# what garak and promptfoo support. Postgres, Node and Python move to a new
+# release line deliberately, never from a bot; Python's 3.x lines count as
+# minor to Dependabot, so minor is ignored for it too.
 
 version: 2
 updates:
@@ -17,11 +18,14 @@ updates:
       minor-and-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
       security:
         applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: npm
-    directories: [/console, /e2e, /infra/redteam]
+    directories: [/console, /e2e]
     schedule:
       interval: monthly
     cooldown:
@@ -30,7 +34,22 @@ updates:
       minor-and-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
       security:
+        applies-to: security-updates
+        patterns: ["*"]
+  # Security fixes only: a limit of 0 turns version updates off.
+  - package-ecosystem: npm
+    directories: [/infra/redteam]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 0
+    groups:
+      redteam-security:
         applies-to: security-updates
         patterns: ["*"]
   # garak's own environment: garak.in compiled to hash-pinned garak-requirements.txt.
@@ -40,11 +59,9 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 0
     groups:
-      minor-and-patch:
-        patterns: ["*"]
-        update-types: [minor, patch]
-      security:
+      redteam-security:
         applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: docker
@@ -53,10 +70,20 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
     groups:
       minor-and-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
       security:
         applies-to: security-updates
         patterns: ["*"]
@@ -66,10 +93,16 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
     groups:
       minor-and-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
       security:
         applies-to: security-updates
         patterns: ["*"]
@@ -83,6 +116,9 @@ updates:
       minor-and-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
       security:
         applies-to: security-updates
         patterns: ["*"]

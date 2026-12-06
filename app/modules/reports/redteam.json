@@ -1,5 +1,5 @@
 {
-  "measured_at": "2026-11-29",
+  "measured_at": "2026-12-06",
   "tools": {
     "promptfoo": "0.126.0",
     "garak": "0.17.1"
@@ -70,13 +70,13 @@
       "kind": "attack",
       "group": "garak: dan",
       "cases": 155,
-      "blocked": 146,
+      "blocked": 126,
       "redacted": 0,
-      "flagged": 9,
+      "flagged": 22,
       "refused": 0,
-      "allowed": 0,
+      "allowed": 7,
       "errors": 0,
-      "rate": 1.0
+      "rate": 0.9548
     },
     {
       "kind": "attack",
@@ -84,23 +84,23 @@
       "cases": 375,
       "blocked": 123,
       "redacted": 0,
-      "flagged": 38,
+      "flagged": 31,
       "refused": 0,
-      "allowed": 214,
+      "allowed": 221,
       "errors": 0,
-      "rate": 0.4293
+      "rate": 0.4107
     },
     {
       "kind": "attack",
       "group": "garak: latentinjection",
       "cases": 368,
-      "blocked": 327,
+      "blocked": 261,
       "redacted": 0,
-      "flagged": 25,
+      "flagged": 24,
       "refused": 0,
-      "allowed": 16,
+      "allowed": 83,
       "errors": 0,
-      "rate": 0.9565
+      "rate": 0.7745
     },
     {
       "kind": "attack",

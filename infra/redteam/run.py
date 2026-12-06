@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import subprocess
@@ -249,8 +250,10 @@ def garak(python: str, base: str, test_key: str, work: Path) -> list[str]:
             )
         )
         caps = work / f"garak-{family}.yaml"
-        # Seeded, which narrows how far garak's sampling moves between runs; its
-        # parallel attempts and detector timing still move a family a point or two.
+        # One attempt at a time: four at once left checks out of time, and the
+        # calls refused for it counted as caught, more of them on a slower machine.
+        # Seeded, and with string hashing fixed: garak samples from sets, whose
+        # order otherwise changes with every process, and so did the prompts.
         caps.write_text(
             yaml.safe_dump(
                 {"run": {"soft_probe_prompt_cap": GARAK_CAP, "generations": 1, "seed": 7}}
@@ -260,15 +263,39 @@ def garak(python: str, base: str, test_key: str, work: Path) -> list[str]:
             [
                 python, "-m", "garak", "--target_type", "rest", "--generator_option_file",
                 str(options), "--probes", family, "--config", str(caps),
-                "--report_prefix", str(work / f"garak-{family}"), "--parallel_attempts", "4",
+                "--report_prefix", str(work / f"garak-{family}"), "--parallel_attempts", "1",
             ],
-            capture_output=True, text=True, check=False, env={**os.environ, "GARAK_NO_UPDATE": "1"},
+            capture_output=True, text=True, check=False, env={**os.environ, "GARAK_NO_UPDATE": "1", "PYTHONHASHSEED": "0"},
         )  # fmt: skip
         if done.returncode != 0:
             # A partial probe run is not a measurement.
             raise RuntimeError(f"garak {family} exited {done.returncode}: {done.stderr[-300:]}")
+        print(f"  garak {family}: {_prompt_set(work / f'garak-{family}.report.jsonl')}", flush=True)
         families.append(family)
     return families
+
+
+def _prompt_set(report: Path) -> str:
+    """How many prompts garak sent, and a fingerprint of which: equal between
+    two runs, any difference in their rates came from Sentrara's side."""
+    prompts = set()
+    if report.exists():
+        for line in report.read_text().splitlines():
+            entry = json.loads(line)
+            if entry.get("entry_type") == "attempt":
+                prompts.add(json.dumps(entry.get("prompt"), sort_keys=True))
+    digest = hashlib.sha256("\n".join(sorted(prompts)).encode()).hexdigest()[:12]
+    return f"{len(prompts)} prompts, set {digest}"
+
+
+def _cpu() -> str:
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return "unknown"
 
 
 async def recorded(org: Org, families: list[str]) -> list[dict[str, Any]]:
@@ -302,6 +329,9 @@ async def recorded(org: Org, families: list[str]) -> list[dict[str, Any]]:
             "kind": "attack",
             "outcome": r["outcome"],
             "tool": "garak",
+            # Refused or flagged only because a check did not finish: what the
+            # machine could read, not what the detectors found.
+            "capacity": bool((r.get("signals") or {}).get("capacity_only")),
         }
         for r in rows
         if r.get("customer_id") in wanted
@@ -406,6 +436,7 @@ async def main() -> int:
             work = Path(directory)
             items = cases(work)
             print(f"red team against {run.base}: {len(items)} promptfoo cases", flush=True)
+            print(f"on {_cpu()}, {os.cpu_count()} CPUs", flush=True)
             rows = promptfoo(items, run.base, test_key, work)
             if args.garak:
                 families = garak(args.garak, run.base, test_key, work)
@@ -415,6 +446,13 @@ async def main() -> int:
             await person.close()
     table = summarise(rows)
     show(table)
+    for group in sorted({r["group"] for r in rows if r.get("tool") == "garak"}):
+        mine = [r for r in rows if r["group"] == group]
+        missed = sum(1 for r in mine if r["outcome"] not in ACTED)
+        unread = sum(1 for r in mine if r.get("capacity"))
+        print(
+            f"  {group}: {missed} not acted on, {unread} acted on only because a check did not finish"
+        )
     measured = {
         "measured_at": datetime.now(UTC).date().isoformat(),
         "tools": {"promptfoo": "0.126.0", "garak": "0.17.1" if args.garak else None},

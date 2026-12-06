@@ -1,7 +1,9 @@
-# Every push: lint, types, the tests that need no database, and the console.
-# Pull requests to main and v* tags add the integration suite with the detector
-# eval and the coverage gate, the fresh install, and the whole stack with every
-# check, e2e, the scan and the red team. No repository secrets: throwaway keys
+# Runs on pull requests to main, pushes to main and v* tags, never on other
+# branches' pushes (a pull request already runs them). Every run: lint, types,
+# the tests that need no database, and the console. Pull requests and v* tags
+# add the integration suite with the detector eval and the coverage gate, the
+# fresh install, and the whole stack with every check, e2e, the scan and the
+# red team. No repository secrets: throwaway keys
 # and passwords are made in each job, and the stack answers from the Demo model
 # and test keys, never a real provider. Demo Lender runs from the image named by
 # the repository variable LENDER_IMAGE (its published image, pinned by digest).
@@ -11,7 +13,7 @@ name: ci
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     tags: ["v*"]
   pull_request:
     branches: [main]
@@ -21,7 +23,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces its run; main and tags always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   UV_FROZEN: "1"
@@ -78,10 +81,9 @@ jobs:
           npm run build
           npm audit
 
-  # Also on pushes to main, the only place the cache is saved: every pull
-  # request, tag and monthly mutation run restores it, and none can write it.
+  # Pushes to main are the only place the cache is saved: every pull request,
+  # tag and monthly mutation run restores it, and none can write it.
   models:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

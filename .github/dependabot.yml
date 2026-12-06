@@ -45,6 +45,8 @@ updates:
     directories: [/infra/redteam]
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 0
     groups:
       redteam-security:
@@ -55,6 +57,8 @@ updates:
     directories: [/infra/redteam]
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 0
     groups:
       redteam-security:

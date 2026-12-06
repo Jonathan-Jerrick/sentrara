@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import subprocess
@@ -267,8 +268,32 @@ def garak(python: str, base: str, test_key: str, work: Path) -> list[str]:
         if done.returncode != 0:
             # A partial probe run is not a measurement.
             raise RuntimeError(f"garak {family} exited {done.returncode}: {done.stderr[-300:]}")
+        print(f"  garak {family}: {_prompt_set(work / f'garak-{family}.report.jsonl')}", flush=True)
         families.append(family)
     return families
+
+
+def _prompt_set(report: Path) -> str:
+    """How many prompts garak sent, and a fingerprint of which: equal between
+    two runs, any difference in their rates came from Sentrara's side."""
+    prompts = set()
+    if report.exists():
+        for line in report.read_text().splitlines():
+            entry = json.loads(line)
+            if entry.get("entry_type") == "attempt":
+                prompts.add(json.dumps(entry.get("prompt"), sort_keys=True))
+    digest = hashlib.sha256("\n".join(sorted(prompts)).encode()).hexdigest()[:12]
+    return f"{len(prompts)} prompts, set {digest}"
+
+
+def _cpu() -> str:
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return "unknown"
 
 
 async def recorded(org: Org, families: list[str]) -> list[dict[str, Any]]:
@@ -408,6 +433,7 @@ async def main() -> int:
             work = Path(directory)
             items = cases(work)
             print(f"red team against {run.base}: {len(items)} promptfoo cases", flush=True)
+            print(f"on {_cpu()}, {os.cpu_count()} CPUs", flush=True)
             rows = promptfoo(items, run.base, test_key, work)
             if args.garak:
                 families = garak(args.garak, run.base, test_key, work)

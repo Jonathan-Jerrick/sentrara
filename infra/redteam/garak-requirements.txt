@@ -617,9 +617,9 @@ datetime==6.0 \
     --hash=sha256:c1514936d2f901e10c8e08d83bf04e6c9dbd7ca4f244da94fec980980a3bc4d5 \
     --hash=sha256:d19988f0657a4e72c9438344157254a8dcad6aea8cd5ae70a5d1b5a75e5dc930
     # via avidtools
-deepl==1.17.0 \
-    --hash=sha256:23004a8247d75d80206adec4e29012e5ff5434e998f72463e193fce704ade1cb \
-    --hash=sha256:2fb51fa8d9c04a081123c1f17c5bc3dd9c4711acd59687a71c470a345ab9b70c
+deepl==2.0.0 \
+    --hash=sha256:4afccd198328996afd13808c1d83914abeb690230dec3156f8d68bb06e4f3fee \
+    --hash=sha256:fcb347c0a71bde230090f0fbb72e7d8ec7c220894e4839a29e579334f1558a47
     # via garak
 defusedxml==0.7.1 \
     --hash=sha256:1bb3032db185915b62d7c6209c5a8792be6a32ab2fedacc84e01b52c51aa3e69 \

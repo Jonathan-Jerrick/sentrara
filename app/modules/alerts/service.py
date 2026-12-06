@@ -119,6 +119,8 @@ REFUSAL_CODES = (
     "customer_required",
     "model_not_allowed",
     "no_provider_configured",
+    "provider_key_refused",
+    "upstream_unavailable",
     "idempotency_key_reused",
 )
 

@@ -56,6 +56,8 @@ class Upstream:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
+            if self.reject:
+                return httpx.Response(401, json={"error": {"message": "Invalid API Key"}})
             if self.models is None:
                 return httpx.Response(500, json={"error": {"message": "listing is down"}})
             return httpx.Response(200, json={"data": [{"id": m} for m in self.models]})
@@ -200,19 +202,74 @@ async def test_the_demo_model_still_needs_a_model_name(
     assert refused.json()["error"]["param"] == "model"
 
 
-async def test_a_model_for_another_provider_is_refused_when_the_connected_one_cannot_list(
+async def test_a_connected_provider_that_cannot_list_is_named_not_the_one_in_the_model(
     client: httpx.AsyncClient, clean_db: None, upstream: Upstream
 ) -> None:
     app_id, key = await live(client)
     # Nothing cached and nothing listed: the request cannot be re-routed.
     await redis_client(Purpose.CACHE).delete(f"models:{app_id}:groq")
     upstream.models = None
-    refused = await post(client, key, {"model": "openai/gpt-4o", "messages": said()})
-    assert refused.status_code in (400, 403, 409, 422)
-    assert "openai" in refused.text
+    refused = await post(client, key, {"model": "openai/gpt-oss-20b", "messages": said()})
+    assert refused.status_code == 503
+    error = refused.json()["error"]
+    assert error["code"] == "upstream_unavailable"
+    assert error["message"].startswith("Groq, the provider connected to this application")
+    assert "openai" not in error["message"]
     assert upstream.calls == 0
     (record,) = await drain()
     assert record["outcome"] == "refused"
+    assert record["error_code"] == "upstream_unavailable"
+    assert record["provider"] == "groq"
+    assert record["model"] == "openai/gpt-oss-20b"
+
+
+async def test_a_revoked_provider_key_is_reported_as_that_key_when_routing(
+    client: httpx.AsyncClient, clean_db: None, upstream: Upstream
+) -> None:
+    app_id, key = await live(client)
+    await redis_client(Purpose.CACHE).delete(f"models:{app_id}:groq")
+    upstream.reject = True
+    refused = await post(client, key, {"model": "openai/gpt-oss-20b", "messages": said()})
+    assert refused.status_code == 502
+    error = refused.json()["error"]
+    assert error["code"] == "provider_key_refused"
+    assert error["message"] == (
+        "The Groq key connected to this application was refused. "
+        "An Admin can update it in the application's settings."
+    )
+    assert upstream.calls == 0
+    (record,) = await drain()
+    assert record["outcome"] == "refused"
+    assert record["error_code"] == "provider_key_refused"
+    assert record["provider"] == "groq"
+    # As the client sent it, like every answered call, not as parsed for routing.
+    assert record["model"] == "openai/gpt-oss-20b"
+
+
+async def test_a_provider_key_revoked_after_the_list_was_cached_is_reported_as_that_key(
+    client: httpx.AsyncClient, clean_db: None, upstream: Upstream
+) -> None:
+    _, key = await live(client)
+    answered = await post(client, key, {"model": "openai/gpt-oss-20b", "messages": said()})
+    assert answered.status_code == 200, answered.text
+    upstream.reject = True
+    rejected = await post(client, key, {"model": "openai/gpt-oss-20b", "messages": said("and now")})
+    assert rejected.status_code == 502
+    assert rejected.json()["error"]["code"] == "provider_key_refused"
+    assert "Groq key" in rejected.json()["error"]["message"]
+    await drain()
+    assert (await call_row(rejected.headers["x-sentrara-call-id"])).status == "error"
+
+
+async def test_a_model_the_connected_provider_does_not_serve_still_names_the_missing_key(
+    client: httpx.AsyncClient, clean_db: None, upstream: Upstream
+) -> None:
+    _, key = await live(client)
+    refused = await post(client, key, {"model": "openai/gpt-4o", "messages": said()})
+    assert refused.status_code == 400
+    assert refused.json()["error"]["code"] == "no_provider_configured"
+    (record,) = await drain()
+    assert record["model"] == "openai/gpt-4o"
 
 
 # --------------------------------------------------------------------------
@@ -360,7 +417,8 @@ async def test_a_stream_the_provider_rejects_is_refused_and_leaves_no_call_in_fl
     _, key = await live(client)
     upstream.reject = True
     rejected = await ask(client, key, extra={"stream": True})
-    assert rejected.status_code == 401
+    assert rejected.status_code == 502
+    assert rejected.json()["error"]["code"] == "provider_key_refused"
     call_id = rejected.headers["x-sentrara-call-id"]
     assert await redis_client(Purpose.STREAM).zscore(real_calls.IN_FLIGHT, call_id) is None
     await drain()

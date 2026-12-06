@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 import orjson
 
+from app.core.errors import ProviderKeyRefused
 from app.core.logging import get_logger
 from app.db.redis import UNAVAILABLE, Purpose, client
 from app.providers import client as http
@@ -53,8 +54,9 @@ def _key(application_id: Any, provider: Provider) -> str:
 async def chat_models(
     application_id: Any, provider: Provider, api_key: Callable[[], str], *, refresh: bool = False
 ) -> list[str] | None:
-    """The provider's chat models, or None when it could not be asked. The key
-    is decrypted only when the list is fetched."""
+    """The provider's chat models, or None when it could not be asked. A key the
+    provider refuses raises ProviderKeyRefused. The key is decrypted only when
+    the list is fetched."""
     redis = client(Purpose.CACHE)
     if not refresh:
         try:
@@ -69,6 +71,8 @@ async def chat_models(
         )
     except httpx.HTTPError:
         return None
+    if response.status_code == 401:
+        raise ProviderKeyRefused(provider.id, provider.label)
     if response.status_code != 200:
         return None
     ids = sorted(

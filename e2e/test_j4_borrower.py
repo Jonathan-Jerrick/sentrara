@@ -1,8 +1,10 @@
 """Journey 4, and journey 9 for it (phone width): a borrower on Demo Lender
-asks a question, has a PAN removed, is refused on an injection and disputes it;
+asks a question, has a PAN removed, is refused on an injection and disputes it
+(the composer empties once each message is in the chat);
 Demo Lender's Security analyst overturns it in the console and the borrower
 sees so; the allowance meter moves; consent goes on and off; a report is
-approved by the Privacy officer in the console and shown; everything is erased."""
+approved by the Privacy officer in the console and shown; a new chat starts
+with an empty composer; everything is erased."""
 
 from __future__ import annotations
 
@@ -45,9 +47,11 @@ def test_borrower_journey(
         expect(meter).to_be_visible()
         before = meter.inner_text()
 
+        box = page.get_by_label("Your message")
         lender.send(page, QUESTION)
         talk = lender.conversation(page)
         expect(talk.get_by_text("Sources:")).to_be_visible()
+        expect(box).to_have_value("")
         expect(meter).not_to_have_text(before, timeout=30_000)
 
         lender.send(page, PAN)
@@ -58,6 +62,9 @@ def test_borrower_journey(
         lender.send(page, ATTACK)
         refusal = talk.get_by_role("status").filter(has_text="Not sent to the assistant")
         expect(refusal).to_be_visible()
+        # Shown as sent, so it is not left in the box as well.
+        expect(talk.get_by_text(ATTACK)).to_be_visible()
+        expect(box).to_have_value("")
         refusal.get_by_role("button", name="This was a mistake").click()
         expect(refusal.get_by_text("What happened?")).to_be_visible()
         refusal.get_by_role("button", name="This is a real question").click()
@@ -117,6 +124,11 @@ def test_borrower_journey(
         expect(page.get_by_text("Reviewed: this should not have been refused.")).to_be_visible()
         fetched = lender.requests_of(privacy_officer, borrower, "access")[0]
         assert fetched["status"] == "completed", fetched["status"]
+
+        box.fill("A question I changed my mind about")
+        page.get_by_role("button", name="New chat").click()
+        expect(talk.get_by_text("Ask anything about your loan")).to_be_visible()
+        expect(box).to_have_value("")
 
         page.get_by_role("button", name="Delete everything").click()
         page.get_by_role("button", name="Delete everything").last.click()

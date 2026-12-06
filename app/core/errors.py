@@ -42,6 +42,7 @@ class ErrorCode(StrEnum):
     BUSY = "BUSY"
 
     NO_PROVIDER_CONFIGURED = "NO_PROVIDER_CONFIGURED"
+    PROVIDER_KEY_REFUSED = "PROVIDER_KEY_REFUSED"
     UPSTREAM_ERROR = "UPSTREAM_ERROR"
     UPSTREAM_TIMEOUT = "UPSTREAM_TIMEOUT"
     UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE"
@@ -70,6 +71,7 @@ _OPENAI_TYPE: dict[ErrorCode, str] = {
     ErrorCode.UPSTREAM_TIMEOUT: "api_error",
     ErrorCode.UPSTREAM_UNAVAILABLE: "api_error",
     ErrorCode.NO_PROVIDER_CONFIGURED: "api_error",
+    ErrorCode.PROVIDER_KEY_REFUSED: "api_error",
     ErrorCode.INTERNAL_ERROR: "api_error",
 }
 
@@ -404,6 +406,22 @@ class UpstreamTimeout(UpstreamError):
 class UpstreamUnavailable(UpstreamError):
     status_code = 503
     code = ErrorCode.UPSTREAM_UNAVAILABLE
+
+
+class ProviderKeyRefused(UpstreamError):
+    """The provider refused the key the application connected (revoked, or wrong).
+    Neither the caller nor a retry can fix that, and its own 401 would read as the
+    caller's Sentrara key being wrong, so it is named for what it is."""
+
+    status_code = 502
+    code = ErrorCode.PROVIDER_KEY_REFUSED
+
+    def __init__(self, provider_id: str, provider_label: str) -> None:
+        super().__init__(
+            f"The {provider_label} key connected to this application was refused. "
+            "An Admin can update it in the application's settings.",
+            meta={"provider": provider_id},
+        )
 
 
 class NoProviderConfigured(AppError):

@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import orjson
 
-from app.core.errors import UpstreamError, UpstreamTimeout, UpstreamUnavailable
+from app.core.errors import ProviderKeyRefused, UpstreamError, UpstreamTimeout, UpstreamUnavailable
 from app.core.logging import get_logger
 from app.providers.client import auth_headers, client
 from app.providers.registry import Provider
@@ -89,6 +89,9 @@ async def complete(
 
     body: dict[str, Any] = response.json() if response.content else {}
 
+    if response.status_code == 401:
+        capture.error_body = body
+        raise ProviderKeyRefused(provider.id, provider.label)
     if response.status_code >= 400:
         capture.error_body = body
         # The provider's own message is the useful one. Passing it through in
@@ -134,6 +137,8 @@ async def stream(
                     capture.error_body = orjson.loads(raw)
                 except orjson.JSONDecodeError:
                     capture.error_body = {"error": {"message": raw.decode(errors="replace")[:500]}}
+                if response.status_code == 401:
+                    raise ProviderKeyRefused(provider.id, provider.label)
                 raise UpstreamError(
                     str(
                         (capture.error_body.get("error") or {}).get("message")

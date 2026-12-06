@@ -205,9 +205,9 @@ attrs==26.1.0 \
     #   cmd2
     #   jsonschema
     #   referencing
-avidtools==0.1.2 \
-    --hash=sha256:a1c4805f6529f370ba3ff2a9281cfed5a36475123165f196294134a42fe567b8 \
-    --hash=sha256:d98b57fa452bc93c1a43842f131c39389e11c7c2684f305e0bc552c8d10bece6
+avidtools==0.3.2 \
+    --hash=sha256:2cf090e84ed8ba6cbae377ce095890b851ac0806ab831e529b5866c7e7ad8bf6 \
+    --hash=sha256:b31fa0df2049e3bf02f0bd8884ed62608cee6ec3fa913036b02b6cde7c05db71
     # via garak
 backoff==2.2.1 \
     --hash=sha256:03f829f5bb1923180821643f8753b0502c3b682293992485b0eef2807afa5cba \
@@ -1409,9 +1409,9 @@ litellm==1.111.1 \
     --hash=sha256:88dbe6920b0b7f6fefd9074684b61567331c7c4944ec32e88843c7097a4ed2c8 \
     --hash=sha256:b2c5ff7a9c5157a888f16a376a09547cb99d58b6e247093ff529ec23c4d64ba7
     # via garak
-llm==0.32.1 \
-    --hash=sha256:735f50ff515d0f5daccb9c53822ccd28a612b6b7746a7ea86d89176604bbec24 \
-    --hash=sha256:c8fa27fd88e19d8d9081724dc78ef1b94871c962592463145ad71b3fc5506f6a
+llm==0.38 \
+    --hash=sha256:cae379f24c5c6965381464c3a1be577f90a48d04c51e562b2090162bb3f893bd \
+    --hash=sha256:f146e8c29fe3e3574e0a4413009296a92409865cd8b32a6aaaf6b730ca24bc9d
     # via garak
 lorem==0.1.1 \
     --hash=sha256:785f4109a241fc2891e59705e85d065f6e6d3ed6ad91750a8cb54d4f3e59d934 \
@@ -1590,9 +1590,9 @@ mistralai==1.5.2 \
     --hash=sha256:5b1112acebbcad1afd7732ce0bd60614975b64999801c555c54768ac41f506ae \
     --hash=sha256:f39e6e51e8939aac2602e4badcb18712cbee2df33d86100c559333e609b92d17
     # via garak
-mpmath==1.3.0 \
-    --hash=sha256:7a28eb2a9774d00c7bc92411c19a89209d5da7c4c9a9e227be8330a23a25b91f \
-    --hash=sha256:a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c
+mpmath==1.4.1 \
+    --hash=sha256:dc4f0ea2304480d4a9a48a94c1020571558ade522b44a6912efac63a586e140f \
+    --hash=sha256:efd6d1b75f09d69524a67609949812668b28e81ecbfe0ab449ced8c13e92642e
     # via sympy
 multidict==7.2.1 \
     --hash=sha256:02009b402129a73e1f3da68f48eb999afbacd29f25aef0d5052b84ff5c2786a2 \
@@ -1856,8 +1856,8 @@ nvdlib==0.9.0 \
     --hash=sha256:6f4a6d74c18264bd3b4b18b0f1a7ddfda2e74e547a26355c42cbea30165dd277 \
     --hash=sha256:d066b1696cd39c6258c52c00219ef7020651fd93606bc6a026e5de6da97e6949
     # via avidtools
-nvidia-riva-client==2.16.0 \
-    --hash=sha256:99ef37b8f487d75a70c053736848221e09b728e5c910fb476333d375bd4347a3
+nvidia-riva-client==2.28.0 \
+    --hash=sha256:57fa2f4dd7004a70583ac8a794fa6b165bbe62a5d284a50c2d2b45f3cf4e4987
     # via garak
 ollama==0.6.3 \
     --hash=sha256:41fc49a8095c4a75939c4c1f8582e4d0671692fb6eac2a5a7ede8c9872b67096 \
@@ -3332,9 +3332,9 @@ tqdm==4.70.1 \
     #   nltk
     #   openai
     #   transformers
-transformers==5.19.0 \
-    --hash=sha256:87f38dd25e4521151b97e94520ac457f44a0ae8a8358a5b112daff6c64a822d6 \
-    --hash=sha256:afcd2dd5f603ed28c1e1fcb00a338ccbb4ef5f878ed289635df8b58187afb518
+transformers==5.24.1 \
+    --hash=sha256:505b39d3e45a3715f3acb81b858eb245ce1a462373b7f99e26f0dcd41ed4cd0f \
+    --hash=sha256:71fae247d9ad61f553fb84de2089f427f5ff2c080686f9deb51e660487e8c270
     # via garak
 truststore==0.10.5 ; sys_platform != 'emscripten' \
     --hash=sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd \

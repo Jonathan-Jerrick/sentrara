@@ -1,0 +1,12 @@
+[Unit]
+Description=Point the Sentrara DuckDNS names at this instance
+Wants=network-online.target
+After=network-online.target
+Before=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/sentrara/bin/duckdns.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,103 @@
+# Monthly mutation testing of the security core (pyproject.toml's [tool.mutmut]):
+# each mutant of those 13 files must be caught by a test. Read-only, no secrets:
+# throwaway keys and passwords made in the job, Postgres and Redis of its own.
+
+name: mutation
+
+on:
+  schedule:
+    - cron: "30 21 1 * *" # the 2nd of each month, 03:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation
+  cancel-in-progress: false
+
+env:
+  UV_FROZEN: "1"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  mutation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_USER: sentrara
+          POSTGRES_DB: sentrara
+          POSTGRES_PASSWORD: mut-${{ github.run_id }}-${{ github.run_attempt }}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sentrara" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
+    env:
+      PGPASSWORD: mut-${{ github.run_id }}-${{ github.run_attempt }}
+      DATABASE_URL: postgresql+asyncpg://sentrara:mut-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/sentrara
+      REDIS_URL: redis://127.0.0.1:6379
+      MODEL_ROOT: infra/models
+      HYPOTHESIS_PROFILE: ci
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Saved by ci.yml's models job on main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: infra/models
+          key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
+          fail-on-cache-miss: true
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: false
+      - name: Throwaway keys
+        run: |
+          for name in CREDENTIAL_KEY CHECKPOINT_KEY TRAINING_KEY; do
+            echo "$name=$(openssl rand -hex 32)"
+          done | tee -a "$GITHUB_ENV" | cut -d= -f2- | sed 's/^/::add-mask::/'
+      - name: Roles and schema, as db-init and migrate make them
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq postgresql-client; }
+          for role in SENTRARA_OWNER SENTRARA_GATEWAY SENTRARA_WORKER SENTRARA_SIMULATOR SENTRARA_OPS SENTRARA_BACKUP LENDER_OWNER LENDER_APP; do
+            export "${role}_DB_PASSWORD=$(openssl rand -hex 24)"
+          done
+          PGHOST=127.0.0.1 PGUSER=sentrara PGDATABASE=sentrara \
+            psql -v ON_ERROR_STOP=1 --no-psqlrc -q -f infra/postgres/provision.sql
+          uv sync --extra dev
+          uv run --no-sync alembic upgrade head
+      - name: Mutate the pure modules
+        # Without DATABASE_URL the Postgres-backed tests skip, so no mutant is mapped to them.
+        run: |
+          env -u DATABASE_URL uv run --no-sync mutmut run --max-children 3 \
+            'app.core.*' 'app.modules.detect.*' 'app.modules.governance.*' \
+            'app.modules.customers.*' 'app.modules.audit.*' 'app.modules.ledger.*'
+      - name: Mutate the lockout, against Postgres, one mutant at a time
+        # Its test mapping must be collected with Postgres present.
+        run: |
+          rm -f mutants/mutmut-stats.json
+          uv run --no-sync mutmut run --max-children 1 'app.modules.identity.lockout.*'
+      - name: Survivors and the score
+        # mutmut exits 0 whatever survives; this is the gate. The known survivors
+        # are equivalent mutants or visible only to Postgres (about 95%).
+        run: |
+          uv run --no-sync mutmut results
+          uv run --no-sync mutmut export-cicd-stats
+          uv run --no-sync python - <<'EOF'
+          import json, sys
+          s = json.load(open("mutants/mutmut-cicd-stats.json"))
+          caught = s["killed"] + s["timeout"]
+          tested = caught + s["survived"] + s["suspicious"] + s["segfault"]
+          score = 100 * caught / tested if tested else 0.0
+          print(f"caught {caught} of {tested} tested ({score:.1f}%); {s['no_tests']} reached by no test")
+          sys.exit(0 if score >= 94.0 else f"mutation score {score:.1f}% is under 94%")
+          EOF

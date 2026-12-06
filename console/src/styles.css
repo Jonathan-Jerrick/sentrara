@@ -1,0 +1,412 @@
+@import 'tailwindcss';
+
+/* Red, white and black, and nothing else.
+ *
+ * That constraint creates one real problem: red is the brand colour and red is
+ * also what danger looks like, so a red button beside a red badge would say
+ * nothing. The way out is to stop using hue to carry severity and use intensity
+ * instead. One hue, three weights:
+ *
+ *   allowed   no colour at all, because nothing happened
+ *   flagged   a red outline over a faint red wash
+ *   blocked   solid red, filled
+ *
+ * A verdict is then readable at a glance and still legible to someone who
+ * cannot separate red from grey, because every one of them also carries an icon
+ * and a word.
+ *
+ * The `ok` / `warn` / `bad` token names describe severity, not colour. `ok` is
+ * deliberately neutral here rather than green.
+ *
+ * No webfont. The Content-Security-Policy this runs under blocks outside font
+ * origins, and a self-hosted face would add weight for a difference that
+ * spacing and type scale carry better anyway. */
+
+:root {
+  --canvas: #08080a;
+  --panel: #0f0f12;
+  --panel-2: #151519;
+  --raised: #1d1d22;
+  --line: #232329;
+  --line-2: #33333b;
+
+  --ink: #fafafa;
+  --ink-2: #a3a3ad;
+  /* 5.9:1 on the canvas. The obvious value for a third tier is darker than
+     this, and it measures 4.15:1 — under AA, on the text most likely to carry
+     a number somebody is about to act on. */
+  --ink-3: #8a8a95;
+
+  /* The brand red, and the only filled colour on the page. Carries white text
+     at 4.8:1, which clears AA for body sizes. */
+  --action: #dc2626;
+  --action-ink: #ffffff;
+  /* Darker on hover: white on a lighter red falls to 3.8:1. */
+  --action-hover: #b91c1c;
+
+  /* Red as text needs to be lighter than red as a fill to stay legible on a
+     near-black canvas. */
+  --accent-text: #f15e5e;
+
+  /* allowed: neutral on purpose */
+  --ok: #a3a3ad;
+  --ok-bg: #151519;
+  --ok-line: #232329;
+
+  /* flagged: outlined */
+  --warn: #f15e5e;
+  --warn-bg: rgba(239, 68, 68, 0.1);
+  --warn-line: rgba(239, 68, 68, 0.32);
+
+  /* blocked: the strongest weight of the same hue */
+  --bad: #f15e5e;
+  --bad-bg: rgba(239, 68, 68, 0.18);
+  --bad-line: rgba(239, 68, 68, 0.55);
+
+  /* informational, and therefore not an alarm */
+  --info: #a3a3ad;
+  --info-bg: #1d1d22;
+  --info-line: #33333b;
+
+  --ring: rgba(239, 68, 68, 0.6);
+  color-scheme: dark;
+}
+
+/* Both light rules define the same tokens. A token defined only inside a media
+   query renders wrong the moment someone flips the toggle by hand. */
+:root[data-theme='light'] {
+  --canvas: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #f7f7f8;
+  --raised: #f0f0f2;
+  --line: #e5e5e8;
+  --line-2: #d3d3d8;
+
+  --ink: #09090b;
+  --ink-2: #52525b;
+  --ink-3: #6b6b76;
+
+  /* Deeper on white, where a lighter red would glare. 6.4:1 with white text. */
+  --action: #b91c1c;
+  --action-ink: #ffffff;
+  --action-hover: #991b1b;
+
+  --accent-text: #b91c1c;
+
+  --ok: #52525b;
+  --ok-bg: #f7f7f8;
+  --ok-line: #e5e5e8;
+
+  --warn: #b91c1c;
+  --warn-bg: rgba(185, 28, 28, 0.07);
+  --warn-line: rgba(185, 28, 28, 0.3);
+
+  --bad: #b91c1c;
+  --bad-bg: rgba(185, 28, 28, 0.12);
+  --bad-line: rgba(185, 28, 28, 0.5);
+
+  --info: #52525b;
+  --info-bg: #f0f0f2;
+  --info-line: #d3d3d8;
+
+  --ring: rgba(185, 28, 28, 0.55);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --canvas: #ffffff;
+    --panel: #ffffff;
+    --panel-2: #f7f7f8;
+    --raised: #f0f0f2;
+    --line: #e5e5e8;
+    --line-2: #d3d3d8;
+    --ink: #09090b;
+    --ink-2: #52525b;
+    --ink-3: #6b6b76;
+    --action: #b91c1c;
+    --action-ink: #ffffff;
+    --action-hover: #991b1b;
+    --accent-text: #b91c1c;
+    --ok: #52525b;
+    --ok-bg: #f7f7f8;
+    --ok-line: #e5e5e8;
+    --warn: #b91c1c;
+    --warn-bg: rgba(185, 28, 28, 0.07);
+    --warn-line: rgba(185, 28, 28, 0.3);
+    --bad: #b91c1c;
+    --bad-bg: rgba(185, 28, 28, 0.12);
+    --bad-line: rgba(185, 28, 28, 0.5);
+    --info: #52525b;
+    --info-bg: #f0f0f2;
+    --info-line: #d3d3d8;
+    --ring: rgba(185, 28, 28, 0.55);
+    color-scheme: light;
+  }
+}
+
+/* `inline` keeps the var() reference in the generated utility instead of
+   baking in the value, which is what lets the theme flip at runtime. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+
+  --color-action: var(--action);
+  --color-action-ink: var(--action-ink);
+  --color-action-hover: var(--action-hover);
+  --color-accent: var(--accent-text);
+
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-line: var(--ok-line);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-line: var(--warn-line);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-bad-line: var(--bad-line);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-info-line: var(--info-line);
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    /* 16px keeps mobile Safari from zooming when an input takes focus. */
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.021em;
+    font-weight: 600;
+  }
+
+  /* Digits line up in columns so a table of numbers scans down cleanly, and a
+     figure that updates in place stops jittering as its digits change width. */
+  .tabular,
+  table,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* System faces are drawn for paragraphs, so they set loose at display sizes
+     and read as a default rather than a decision. The larger the type, the
+     more it needs closing up. */
+  .display {
+    letter-spacing: -0.032em;
+    line-height: 1.05;
+    font-weight: 600;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--warn-bg);
+  }
+
+  ::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line-2);
+    border-radius: 99px;
+    border: 3px solid var(--canvas);
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Extracted because each is used on nearly every page. Anything used twice
+     stays inline as utilities. */
+  .panel {
+    /* min-width 0: a panel is usually a grid or flex item, which otherwise
+       refuses to shrink below its widest child and pushes the page sideways
+       on a phone. */
+    @apply min-w-0 rounded-xl border border-line bg-panel;
+  }
+
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border
+      border-line-2 bg-panel-2 px-3.5 text-sm font-medium text-ink transition-colors
+      duration-150 select-none;
+    /* 36px, and the tap area is padded out to 44px on coarse pointers below. */
+    min-height: 36px;
+  }
+  .btn:hover:not(:disabled) {
+    @apply border-ink-3 bg-raised;
+  }
+  .btn:disabled {
+    @apply cursor-not-allowed opacity-45;
+  }
+
+  /* The one filled element on a page. Everything else earns its weight from
+     spacing and contrast, so a red control always means "this is the thing to
+     press". */
+  .btn-primary {
+    @apply border-action bg-action text-action-ink;
+  }
+  .btn-primary:hover:not(:disabled) {
+    @apply border-action-hover bg-action-hover;
+  }
+  /* A faded red still looks like a button that is nearly ready. Dropping the
+     fill entirely is the only treatment that reads as "not yet". */
+  .btn-primary:disabled {
+    @apply border-line-2 bg-panel-2 text-ink-3 opacity-100;
+  }
+
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-ink-2;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    @apply border-transparent bg-panel-2 text-ink;
+  }
+
+  .btn-danger {
+    @apply border-bad-line text-bad;
+  }
+  .btn-danger:hover:not(:disabled) {
+    @apply border-bad bg-bad-bg;
+  }
+
+  .btn-sm {
+    @apply px-2.5 text-[13px];
+    min-height: 30px;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-line-2 bg-canvas px-3 text-sm text-ink
+      transition-colors duration-150 outline-none;
+    min-height: 36px;
+  }
+  .input::placeholder {
+    @apply text-ink-3;
+  }
+  .input:focus {
+    border-color: var(--ink-3);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink-3) 22%, transparent);
+  }
+
+  .label {
+    @apply block text-[13px] font-medium text-ink-2;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium
+      whitespace-nowrap;
+  }
+
+  .cell {
+    @apply px-4 py-3 align-middle;
+  }
+  .head-cell {
+    @apply bg-panel-2 px-4 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em]
+      text-ink-3 uppercase whitespace-nowrap;
+  }
+
+  /* Wide content scrolls inside its own box. The page body never scrolls
+     sideways. */
+  .scroll-x {
+    @apply overflow-x-auto;
+    scrollbar-width: thin;
+  }
+}
+
+@layer utilities {
+  @media (pointer: coarse) {
+    .btn,
+    .input,
+    select {
+      min-height: 44px;
+    }
+  }
+
+  .shimmer {
+    background: linear-gradient(90deg, var(--panel-2) 25%, var(--raised) 50%, var(--panel-2) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+
+  .spin {
+    animation: spin 700ms linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .rise {
+    animation: rise 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  /* A faint grid behind the landing hero. Two gradients, no image request. */
+  .grid-wash {
+    background-image:
+      linear-gradient(to right, var(--line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 78% 62% at 50% 0%, #000 25%, transparent 78%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

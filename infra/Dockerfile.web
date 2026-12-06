@@ -1,0 +1,45 @@
+# Build the bundle, then throw the toolchain away. The image that ships is
+# Caddy plus a few hundred kilobytes of static files. Pinned by digest; see
+# docker-compose.yml for how to update.
+
+# Node 24 LTS, matching console/.nvmrc, so the lockfile resolves the same here as on a laptop.
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+
+WORKDIR /build
+
+# Manifests first, so editing a component does not invalidate the layer that
+# spent the time installing packages.
+COPY console/package.json console/package-lock.json* ./
+RUN npm ci --no-audit --no-fund
+
+COPY console/tsconfig*.json console/vite.config.ts console/vitest.config.ts console/index.html ./
+COPY console/src/ ./src/
+COPY console/public/ ./public/
+RUN npm run build
+
+
+
+FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
+
+# Alpine's fixes for CVE-2026-140044 (busybox), CVE-2026-107494 and CVE-2026-124709
+# (OpenSSL), until the pinned base image is rebuilt with them.
+RUN apk add --no-cache --upgrade busybox=1.37.0-r32 busybox-binsh=1.37.0-r32 \
+    ssl_client=1.37.0-r32 libssl3=3.5.10-r0 libcrypto3=3.5.10-r0
+
+# Non-root. The image's binary carries a file capability to bind low ports;
+# with no-new-privileges and every capability dropped the kernel refuses to
+# run such a file, so a plain copy (which drops it) replaces it. Docker lets an
+# unprivileged process bind 80 and 443 inside the container anyway.
+RUN cp /usr/bin/caddy /tmp/caddy && mv /tmp/caddy /usr/bin/caddy \
+    && addgroup -g 10002 caddy && adduser -D -H -u 10002 -G caddy caddy \
+    && mkdir -p /data /config \
+    && chown -R caddy:caddy /data /config
+
+COPY infra/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /build/dist /srv
+
+USER 10002:10002
+EXPOSE 80 443
+
+HEALTHCHECK --interval=15s --timeout=4s --start-period=10s --retries=5 \
+    CMD ["wget", "-q", "--spider", "http://127.0.0.1/health"]

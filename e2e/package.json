@@ -1,0 +1,8 @@
+{
+  "name": "sentrara-e2e",
+  "private": true,
+  "description": "axe-core, pinned, injected into pages by the end-to-end suite (e2e/accessibility.py).",
+  "devDependencies": {
+    "axe-core": "4.14.1"
+  }
+}

@@ -1,0 +1,32 @@
+# Local development only. Never used in production.
+#
+# The base compose file publishes nothing but Caddy, which is the right posture
+# for a host on the internet. This overlay publishes Postgres, Redis and the
+# gateway itself to 127.0.0.1 only (Docker publishes to every interface by
+# default and writes its own firewall rules, so a plain "5432:5432" would expose
+# the database to the network the laptop is on).
+#
+#   docker compose -f docker-compose.yml -f infra/compose.dev.yml up -d
+#
+# The gateway on 127.0.0.1:8081 is how the persona and security checks reach it
+# without Caddy. Requests there come from Docker's host address, not Caddy's,
+# so a forged X-Forwarded-For is ignored exactly as it is in production.
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  gateway:
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      # Optional: the seed connects it to Customer Support Bot (development only).
+      DEV_PROVIDER_KEY_GROQ: ${DEV_PROVIDER_KEY_GROQ:-}
+      # The seed writes call records and chains them itself, which the gateway's
+      # own role may not; only `python -m app.seed` reads this.
+      SEED_DATABASE_URL: postgresql+asyncpg://sentrara_owner:${SENTRARA_OWNER_DB_PASSWORD:-dev-owner-db-password}@postgres:5432/${POSTGRES_DB:-sentrara}

@@ -1,0 +1,22 @@
+# The stack as it will run on a c7i-flex.large: every service shares the same
+# two CPUs, and the gateway keeps its production memory limit. For
+# infra/load_test.py.
+#
+#   docker compose -f docker-compose.yml -f infra/compose.dev.yml \
+#     -f infra/compose.load.yml up -d
+#
+# MALLOC_ARENA_MAX is passed through from the shell when set, to measure it.
+
+services:
+  gateway:
+    cpuset: "0-1"
+    environment:
+      - MALLOC_ARENA_MAX
+  worker:
+    cpuset: "0-1"
+  postgres:
+    cpuset: "0-1"
+  redis:
+    cpuset: "0-1"
+  web:
+    cpuset: "0-1"

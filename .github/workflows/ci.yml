@@ -1,0 +1,417 @@
+# Every push: lint, types, the tests that need no database, and the console.
+# Pull requests to main and v* tags add the integration suite with the detector
+# eval and the coverage gate, the fresh install, and the whole stack with every
+# check, e2e, the scan and the red team. No repository secrets: throwaway keys
+# and passwords are made in each job, and the stack answers from the Demo model
+# and test keys, never a real provider. Demo Lender runs from the image named by
+# the repository variable LENDER_IMAGE (its published image, pinned by digest).
+# v* tags then publish the images to ECR and the release's manifest (publish).
+
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_FROZEN: "1"
+  # Its own compose project, volumes and networks: run locally under act, the
+  # stack never touches a developer's own `sentrara` project.
+  COMPOSE_PROJECT_NAME: sentraraci
+  PYTHON_VERSION: "3.12"
+  LENDER_IMAGE: ${{ vars.LENDER_IMAGE }}
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: false
+      - name: Throwaway keys
+        run: |
+          # GitHub prints each later step's environment; the values are masked in it.
+          for name in CREDENTIAL_KEY CHECKPOINT_KEY TRAINING_KEY; do
+            echo "$name=$(openssl rand -hex 32)"
+          done | tee -a "$GITHUB_ENV" | cut -d= -f2- | sed 's/^/::add-mask::/'
+      - name: Lint, types, and the tests that need no database
+        run: |
+          uv sync --extra dev
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+          uv run --no-sync mypy app tests infra e2e
+          uv run --no-sync pytest tests -q --ignore=tests/integration
+
+  console:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: console/.nvmrc
+          package-manager-cache: false
+      - name: tsc, lint, tests with coverage, build, audit
+        working-directory: console
+        run: |
+          npm ci --no-fund
+          npx tsc -b --noEmit
+          npm run lint
+          npm run coverage
+          npm run build
+          npm audit
+
+  # Also on pushes to main, the only place the cache is saved: every pull
+  # request, tag and monthly mutation run restores it, and none can write it.
+  models:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: infra/models
+          # A model change means a new lock entry; the cache follows it.
+          key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: false
+      # Pinned revisions, each file checked against its SHA-256 in models.lock.json.
+      - name: Fetch, export and verify the weights
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          PYTHONPATH: .
+        run: |
+          uv sync --no-dev --extra models
+          uv run --no-sync python infra/fetch_models.py infra/models
+      - if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: infra/models
+          key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
+
+  integration:
+    needs: models
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_USER: sentrara
+          POSTGRES_DB: sentrara
+          # Throwaway, made for this run; the services listen on the runner only.
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sentrara" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
+    env:
+      PGPASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      DATABASE_URL: postgresql+asyncpg://sentrara:ci-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/sentrara
+      REDIS_URL: redis://127.0.0.1:6379
+      MODEL_ROOT: infra/models
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: infra/models
+          key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
+          fail-on-cache-miss: true
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: false
+      - name: Throwaway keys
+        run: |
+          # GitHub prints each later step's environment; the values are masked in it.
+          for name in CREDENTIAL_KEY CHECKPOINT_KEY TRAINING_KEY; do
+            echo "$name=$(openssl rand -hex 32)"
+          done | tee -a "$GITHUB_ENV" | cut -d= -f2- | sed 's/^/::add-mask::/'
+      - name: Roles and schema, as db-init and migrate make them
+        run: |
+          # db-init's own script needs psql; not every runner image carries it.
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq postgresql-client; }
+          for role in SENTRARA_OWNER SENTRARA_GATEWAY SENTRARA_WORKER SENTRARA_SIMULATOR SENTRARA_OPS SENTRARA_BACKUP LENDER_OWNER LENDER_APP; do
+            export "${role}_DB_PASSWORD=$(openssl rand -hex 24)"
+          done
+          PGHOST=127.0.0.1 PGUSER=sentrara PGDATABASE=sentrara \
+            psql -v ON_ERROR_STOP=1 --no-psqlrc -q -f infra/postgres/provision.sql
+          uv sync --extra dev
+          uv run --no-sync alembic upgrade head
+      - name: pytest (integration and the detector eval included) and the coverage gate
+        # The fresh install has a job of its own: it needs compose's Postgres.
+        # Random order; pytest-randomly prints the seed to rerun a failure with.
+        run: |
+          # Printed, because -q hides pytest-randomly's header: an order-dependent
+          # failure is replayed with --randomly-seed.
+          seed=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+          echo "random order seed: $seed"
+          uv run --no-sync pytest tests -q -p randomly --randomly-seed="$seed" \
+            --ignore=tests/integration/test_fresh_install.py \
+            --ignore=tests/integration/test_baseline_seed_check.py \
+            --cov --cov-report=term --cov-report=json:coverage.json
+          uv run --no-sync python infra/coverage_gate.py coverage.json
+
+  fresh-install:
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: false
+      - name: Demo Lender's image
+        run: docker image inspect "$LENDER_IMAGE" >/dev/null 2>&1 || docker pull "$LENDER_IMAGE"
+      - name: Compose's Postgres and Redis, with throwaway passwords
+        run: |
+          cp .env.example .env
+          # Masked in the log: GitHub prints each later step's environment.
+          {
+            for name in CREDENTIAL_KEY CHECKPOINT_KEY TRAINING_KEY LENDER_DATA_KEY; do
+              echo "$name=$(openssl rand -hex 32)"
+            done
+            for name in POSTGRES_PASSWORD REDIS_PASSWORD SENTRARA_OWNER_DB_PASSWORD SENTRARA_GATEWAY_DB_PASSWORD \
+                SENTRARA_WORKER_DB_PASSWORD SENTRARA_SIMULATOR_DB_PASSWORD SENTRARA_OPS_DB_PASSWORD SENTRARA_BACKUP_DB_PASSWORD \
+                LENDER_OWNER_DB_PASSWORD LENDER_APP_DB_PASSWORD; do
+              echo "$name=$(openssl rand -hex 24)"
+            done
+          } | tee -a .env | cut -d= -f2- | sed 's/^/::add-mask::/'
+          docker compose -f docker-compose.yml -f infra/compose.dev.yml up -d --wait postgres redis
+          # The suite's own database too, as `up` leaves it: the fixtures empty its tables.
+          docker compose -f docker-compose.yml -f infra/compose.dev.yml run --rm -T db-init
+          set -a; . ./.env; set +a
+          echo "DATABASE_URL=postgresql+asyncpg://sentrara:${POSTGRES_PASSWORD}@127.0.0.1:5432/sentrara" >> "$GITHUB_ENV"
+          echo "REDIS_URL=redis://:${REDIS_PASSWORD}@127.0.0.1:6379" >> "$GITHUB_ENV"
+      - name: The fresh install, and the baseline under seeded data
+        run: |
+          uv sync --extra dev
+          uv run --no-sync alembic upgrade head
+          uv run --no-sync pytest tests/integration/test_fresh_install.py tests/integration/test_baseline_seed_check.py -q
+
+  stack:
+    needs: models
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Room on the runner
+        # The stack's images, the weights, Playwright, garak and the fuzzer's
+        # reports filled the runner's disk; these preinstalled toolchains are
+        # never used here.
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: infra/models
+          key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
+          fail-on-cache-miss: true
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: console/.nvmrc
+          package-manager-cache: false
+      - name: Demo Lender's image
+        run: docker image inspect "$LENDER_IMAGE" >/dev/null 2>&1 || docker pull "$LENDER_IMAGE"
+      - name: Throwaway environment
+        run: |
+          cp .env.example .env
+          # Masked in the log: GitHub prints each later step's environment.
+          {
+            for name in CREDENTIAL_KEY CHECKPOINT_KEY TRAINING_KEY LENDER_DATA_KEY; do
+              echo "$name=$(openssl rand -hex 32)"
+            done
+            for name in POSTGRES_PASSWORD REDIS_PASSWORD SENTRARA_OWNER_DB_PASSWORD SENTRARA_GATEWAY_DB_PASSWORD \
+                SENTRARA_WORKER_DB_PASSWORD SENTRARA_SIMULATOR_DB_PASSWORD SENTRARA_OPS_DB_PASSWORD SENTRARA_BACKUP_DB_PASSWORD \
+                LENDER_OWNER_DB_PASSWORD LENDER_APP_DB_PASSWORD; do
+              echo "$name=$(openssl rand -hex 24)"
+            done
+          } | tee -a .env | cut -d= -f2- | sed 's/^/::add-mask::/'
+          set -a; . ./.env; set +a
+          {
+            echo "LENDER_CHECK_DATABASE_URL=postgresql+asyncpg://lender_app:${LENDER_APP_DB_PASSWORD}@127.0.0.1:5432/lender"
+            echo "SECURITY_CHECK_DATABASE_URL=postgresql+asyncpg://sentrara_gateway:${SENTRARA_GATEWAY_DB_PASSWORD}@127.0.0.1:5432/sentrara"
+            echo "SECURITY_CHECK_REDIS_URL=redis://:${REDIS_PASSWORD}@127.0.0.1:6379"
+            echo "LOGINS=${RUNNER_TEMP}/logins.txt"
+          } >> "$GITHUB_ENV"
+      - name: Build and start the stack
+        run: docker compose -f docker-compose.yml -f infra/compose.dev.yml up -d --build --wait
+      - name: Seed, and give Demo Lender its keys
+        run: |
+          docker compose exec -T gateway python -m app.seed demo > "$LOGINS"
+          chmod 600 "$LOGINS"
+          grep -E '^LENDER_SENTRARA_(SMALL_)?KEY=' "$LOGINS" >> .env
+          docker compose -f docker-compose.yml -f infra/compose.dev.yml up -d --wait lender-api
+      - name: Tools for the checks
+        run: |
+          uv sync --extra dev
+          uv run --no-sync playwright install --with-deps chromium
+          (cd infra/redteam && npm ci --no-fund)
+          npm ci --no-fund --prefix e2e
+          # garak in an environment of its own, as on the Mac: every package
+          # pinned by hash, torch from its CPU index.
+          uv venv "$RUNNER_TEMP/garak" --python "$PYTHON_VERSION"
+          uv pip install --python "$RUNNER_TEMP/garak/bin/python" --require-hashes \
+            --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match \
+            -r infra/redteam/garak-requirements.txt
+      # First, on a quiet stack: the red team measures detection, and the checks
+      # after it (fuzzing above all) leave the gateway loaded and partly checking.
+      - name: Red-team suite, against the committed baseline
+        env:
+          PYTHONPATH: .
+        run: uv run --no-sync python infra/redteam/run.py --base http://127.0.0.1:8081 --garak "$RUNNER_TEMP/garak/bin/python" --check
+      - name: Persona check, behind Caddy and direct
+        env:
+          PYTHONPATH: .
+        run: |
+          uv run --no-sync python infra/persona_check.py --base http://localhost:8080
+          uv run --no-sync python infra/persona_check.py --base http://127.0.0.1:8081
+      - name: Demo Lender's client against this Sentrara
+        run: |
+          export "$(grep -E '^LENDER_SENTRARA_KEY=' "$LOGINS")" "$(grep -E '^LENDER_SENTRARA_SMALL_KEY=' "$LOGINS")"
+          docker run --rm --network "${COMPOSE_PROJECT_NAME}_lender" \
+            -e LENDER_SENTRARA_URL=http://gateway:8080 -e LENDER_SENTRARA_KEY -e LENDER_SENTRARA_SMALL_KEY \
+            "$LENDER_IMAGE" python -m lender.contract
+      - name: Security check, behind Caddy and direct
+        env:
+          PYTHONPATH: .
+        run: |
+          uv run --no-sync python infra/security_check.py --base http://localhost:8080 --lender-site http://localhost:8090
+          uv run --no-sync python infra/security_check.py --base http://127.0.0.1:8081 --lender-site http://localhost:8090
+      - name: Fuzz check, behind Caddy and direct
+        env:
+          PYTHONPATH: .
+        run: |
+          mkdir -p "$RUNNER_TEMP/fuzz"
+          uv run --no-sync python infra/fuzz_check.py --base http://localhost:8080 --reports "$RUNNER_TEMP/fuzz"
+          uv run --no-sync python infra/fuzz_check.py --base http://127.0.0.1:8081 --reports "$RUNNER_TEMP/fuzz"
+      - name: Fuzz reports, for a new failure's exact request
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-reports
+          path: ${{ runner.temp }}/fuzz/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Browser check (no real provider call in CI)
+        env:
+          PYTHONPATH: .
+        run: uv run --no-sync python infra/browser_check.py --base http://localhost:8080 --lender http://localhost:8090 --logins "$LOGINS" --no-groq
+      - name: End-to-end browser suite (axe on every page)
+        env:
+          E2E_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: e2e/run.sh --logins "$LOGINS"
+      - name: End-to-end traces, screenshots and axe reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts
+          path: e2e/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Scan (ZAP needs the Caddy hostnames, so not here)
+        run: infra/scan.sh --no-zap
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a --format '{{.Name}} {{.Status}}'
+          docker compose ps -aq | xargs docker inspect -f '{{.Name}} restarts={{.RestartCount}} oom={{.State.OOMKilled}}'
+          docker compose logs --no-color --tail 200
+
+  # v* tags only, after every other job has passed: the images rebuilt for the
+  # server (amd64) from the same commit, pushed to ECR, and their digests with
+  # Demo Lender's attached to the GitHub release as release-manifest.json, which
+  # is all the server's deploy reads. Keyless: GitHub's OIDC token is exchanged
+  # for the push-only role, which trusts only main and v* tags of this repository.
+  publish:
+    needs: [python, console, integration, fresh-install, stack]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: infra/models
+          key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
+          fail-on-cache-miss: true
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Build and push to ECR
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+          for image in gateway:infra/Dockerfile web:infra/Dockerfile.web config:infra/aws/Dockerfile.config; do
+            name=${image%%:*}
+            docker buildx build --platform linux/amd64 --provenance=false --push \
+              --file "${image#*:}" --tag "$ECR_REGISTRY/sentrara/$name:$GITHUB_REF_NAME" \
+              --metadata-file "$RUNNER_TEMP/$name.json" .
+          done
+          docker logout "$ECR_REGISTRY"
+      - name: Release manifest
+        run: |
+          digest() { echo "$ECR_REGISTRY/sentrara/$1@$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/$1.json")"; }
+          jq -n --arg tag "$GITHUB_REF_NAME" --arg commit "$GITHUB_SHA" \
+            --arg gateway "$(digest gateway)" --arg web "$(digest web)" --arg config "$(digest config)" \
+            --arg lender "$LENDER_IMAGE" \
+            '{tag: $tag, commit: $commit, gateway: $gateway, web: $web, config: $config, lender: $lender}' \
+            > release-manifest.json
+          jq -e '[.gateway, .web, .config, .lender] | all(test("@sha256:[0-9a-f]{64}$"))' release-manifest.json
+          cat release-manifest.json >> "$GITHUB_STEP_SUMMARY"
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag)
+          [[ $GITHUB_REF_NAME == *-* ]] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" release-manifest.json "${flags[@]}" \
+            --title "$GITHUB_REF_NAME" --notes "Images by digest in release-manifest.json; deploy with infra/aws/server.sh deploy $GITHUB_REF_NAME."

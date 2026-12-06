@@ -1,0 +1,11 @@
+[Unit]
+Description=A nightly backup, or the first boot after a missed one
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Kolkata
+# The instance is usually stopped at night: a missed run happens at the next boot.
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

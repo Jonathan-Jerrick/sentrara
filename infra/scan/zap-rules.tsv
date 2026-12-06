@@ -1,0 +1,2 @@
+# ZAP baseline rules: plugin id, action (IGNORE, WARN or FAIL), reason.
+# Anything not listed is reported and fails the scan unless baselined.

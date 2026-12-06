@@ -1,0 +1,8 @@
+[Unit]
+Description=Stop the instance when nobody has used it for IDLE_MINUTES
+
+[Service]
+Type=oneshot
+# IDLE_MINUTES=10 here shortens the wait for a test; the default is 180.
+EnvironmentFile=-/etc/sentrara/idle.env
+ExecStart=/opt/sentrara/bin/idle-stop.sh

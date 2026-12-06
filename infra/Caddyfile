@@ -1,0 +1,101 @@
+# Caddy is the only thing on the public internet. It terminates TLS, serves the
+# console, and passes API traffic to the gateway, so the browser only ever talks
+# to one origin. That removes CORS from the picture entirely and keeps the
+# session cookie off any cross-site request.
+#
+# SITE_ADDRESS is `:80` on a laptop and a real hostname in production. Given a
+# hostname, Caddy obtains and renews a Let's Encrypt certificate on its own,
+# which is the whole reason it is here rather than nginx.
+
+# No ACME email: Let's Encrypt refuses a placeholder address and needs none.
+{
+	admin off
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+	# One JSON line per request on stdout (credentials redacted by Caddy). On the
+	# server, the idle-stop timer counts these lines to tell use from silence.
+	log {
+		format json
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		# Announcing the server and its version tells a scanner which
+		# exploits to try first.
+		-Server
+		-Via
+	}
+
+	# Only on the https site: a browser ignores it over plain http, and on a
+	# laptop it would pin localhost to https for a year. No preload: leaving
+	# the preload list takes months, which is too binding for a demo host.
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000"
+
+	handle /api/* {
+		reverse_proxy gateway:8080
+	}
+
+	handle /v1/* {
+		reverse_proxy gateway:8080 {
+			# Streamed replies have to reach the client as they are produced.
+			# Buffering here would hold a whole SSE response and deliver it at
+			# the end, which looks exactly like the gateway being slow.
+			flush_interval -1
+		}
+	}
+
+	# Both probes, because they answer different questions and a load balancer
+	# needs the second one. /health is liveness and touches nothing. /ready
+	# reports whether Postgres and the record stream are actually reachable, so
+	# it is the one that must decide whether this instance takes traffic.
+	# Without it here, an external check gets the console's HTML and a 200 no
+	# matter what state the database is in. /status is the public word for an
+	# uptime page, with the same problem.
+	@probes path /health /ready /status
+	handle @probes {
+		reverse_proxy gateway:8080
+	}
+
+	handle {
+		root * /srv
+
+		# Hashed filenames, so these can be cached until the name changes.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+
+		# The router owns the URL space, so an unknown path returns the shell
+		# and React decides what it means. Without this, a refresh on an inner
+		# page 404s.
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Demo Lender: its own site, `:8090` on a laptop and its own hostname in
+# production. Its backend serves the site and its API and sets their headers; it
+# never reaches Sentrara's console or API from the browser.
+{$LENDER_SITE_ADDRESS::8090} {
+	encode zstd gzip
+	log {
+		format json
+	}
+
+	header {
+		-Server
+		-Via
+	}
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000"
+
+	reverse_proxy lender-api:8000 {
+		# Answers stream as server-sent events.
+		flush_interval -1
+	}
+}

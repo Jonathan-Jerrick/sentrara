@@ -1,0 +1,8 @@
+{
+  "accepted": [
+    {
+      "id": "sentrara-web|CVE-2026-78661|golang.org/x/net",
+      "reason": "In x/net's HTML parser, compiled into Caddy 2.11.9 (the newest release). This Caddy only serves files and proxies; it parses no HTML. Drop when Dependabot brings a Caddy image built with x/net 0.62."
+    }
+  ]
+}

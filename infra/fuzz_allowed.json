@@ -1,0 +1,268 @@
+{
+  "_about": "Fuzz failures accepted after triage: each names the check, the operation, the status Schemathesis saw, and why. infra/fuzz_check.py fails on anything else.",
+  "allowed": [
+    {
+      "check": "negative_data_rejection",
+      "operation": "GET /api/v1/activity",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads a number as a Unix timestamp for this date-time; the value is then checked and clamped like any other."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "GET /api/v1/audit",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads a number as a Unix timestamp for this date-time; the value is then checked and clamped like any other."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "GET /api/v1/dashboard",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads a number as a Unix timestamp for this date-time; the value is then checked and clamped like any other."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "GET /api/v1/detectors",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads a number as a Unix timestamp for this date-time; the value is then checked and clamped like any other."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "GET /api/v1/usage",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads a number as a Unix timestamp for this date-time; the value is then checked and clamped like any other."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /api/v1/incidents/security",
+      "status": "201",
+      "reason": "Pydantic's lax mode reads a number as a Unix timestamp for this date-time; the value is then checked and clamped like any other."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "PATCH /api/v1/alerts/rules/{rule_id}",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads 0/1 as false/true (and false as 0 for an integer); the meaning is the same, and the console always sends JSON booleans."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "PATCH /api/v1/applications/{application_id}",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads 0/1 as false/true (and false as 0 for an integer); the meaning is the same, and the console always sends JSON booleans."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /api/v1/applications",
+      "status": "201",
+      "reason": "Pydantic's lax mode reads 0/1 as false/true (and false as 0 for an integer); the meaning is the same, and the console always sends JSON booleans."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "PATCH /api/v1/policies/{policy_id}",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads 0/1 as false/true (and false as 0 for an integer); the meaning is the same, and the console always sends JSON booleans."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "PUT /api/v1/applications/{application_id}/customers/{customer_id}/allowance",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads 0/1 as false/true (and false as 0 for an integer); the meaning is the same, and the console always sends JSON booleans."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /v1/chat/completions",
+      "status": "200",
+      "reason": "The gateway forwards whatever fields a provider defines and limits the whole body to 256 KB, not each field; the schema states a well-formed call, so longer or extra fields are accepted on purpose."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "*",
+      "status": "422",
+      "reason": "Schemathesis's stateful phase put the literal `None` in a path after the call that should have produced the id failed; not a request a client sends.",
+      "path_segment": "None"
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "*",
+      "status": "404",
+      "reason": "Schemathesis's stateful phase put the literal `None` in a path after the call that should have produced the id failed; not a request a client sends.",
+      "path_segment": "None"
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /api/v1/auth/step-up",
+      "status": "400",
+      "reason": "Only a live two-factor code is accepted, and a schema cannot generate one."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "GET /api/v1/activity",
+      "status": "400",
+      "reason": "`before` is an opaque page cursor the API hands out; an invented one is refused."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "GET /api/v1/dashboard",
+      "status": "400",
+      "reason": "A custom range needs `until` after `since` and at most 400 days later: a rule across two fields that JSON Schema cannot state."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "GET /api/v1/detectors",
+      "status": "400",
+      "reason": "A custom range needs `until` after `since` and at most 400 days later: a rule across two fields that JSON Schema cannot state."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "GET /api/v1/usage",
+      "status": "400",
+      "reason": "A custom range needs `until` after `since` and at most 400 days later: a rule across two fields that JSON Schema cannot state."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /api/v1/exports",
+      "status": "422",
+      "reason": "`until` must be after `since`: a rule across two fields."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /api/v1/alerts/rules",
+      "status": "422",
+      "reason": "A rule gives a threshold or a multiple of the 7-day average, not both, and a refusal code only with the refusals metric: rules across fields."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /api/v1/applications/{application_id}/keys",
+      "status": "422",
+      "reason": "Each allow-list entry must parse as an IP network (CIDR), which a string pattern cannot state precisely."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "PUT /api/v1/applications/{application_id}/provider/zero-data-retention",
+      "status": "400",
+      "reason": "Recorded only on an application with a provider connected: a rule on the resource's state."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /api/v1/policies",
+      "status": "400",
+      "reason": "Only an organisation-wide policy can be locked: a rule across the body and the application it belongs to."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "PATCH /api/v1/policies/{policy_id}",
+      "status": "400",
+      "reason": "Only an organisation-wide policy can be locked: a rule across the body and the application it belongs to."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /api/v1/policies",
+      "status": "422",
+      "reason": "Rule definitions have rules across fields (`turn: newest` only with the injection detector on the prompt, an action's own fields)."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "PATCH /api/v1/policies/{policy_id}",
+      "status": "422",
+      "reason": "Rule definitions have rules across fields (`turn: newest` only with the injection detector on the prompt, an action's own fields)."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /api/v1/policies/preview",
+      "status": "422",
+      "reason": "Rule definitions have rules across fields (`turn: newest` only with the injection detector on the prompt, an action's own fields)."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /api/v1/applications",
+      "status": "422",
+      "reason": "Budgets hold four decimal places (NUMERIC(10, 4)); a number with more is refused rather than rounded."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "PATCH /api/v1/applications/{application_id}",
+      "status": "422",
+      "reason": "Budgets hold four decimal places (NUMERIC(10, 4)); a number with more is refused rather than rounded."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "*",
+      "status": "422",
+      "nul": "yes",
+      "reason": "The request holds a NUL byte, which Postgres text cannot store: the database safety net answers 422 and logs it at error level. Regression-tested in test_fuzz_regressions.py."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "POST /v1/chat/completions",
+      "status": "400",
+      "reason": "The model must be one the application allows; the Admin's own fuzzing of the application's settings changes that list mid-run."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /api/v1/invites",
+      "status": "201",
+      "reason": "Pydantic's lax mode reads true/false as 1/0 for an integer and 0/1 as false/true for a boolean; the meaning is the same, and the console always sends JSON booleans and integers."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /api/v1/applications/{application_id}/keys",
+      "status": "201",
+      "reason": "Pydantic's lax mode reads true/false as 1/0 for an integer and 0/1 as false/true for a boolean; the meaning is the same, and the console always sends JSON booleans and integers."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /api/v1/applications/{application_id}/customers/{customer_id}/top-ups",
+      "status": "201",
+      "reason": "Pydantic's lax mode reads true/false as 1/0 for an integer and 0/1 as false/true for a boolean; the meaning is the same, and the console always sends JSON booleans and integers."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "*",
+      "status": "422",
+      "reason": "Schemathesis's stateful phase put the customer's own id (sent as X-Sentrara-User) where the path takes the internal customer UUID; not a request a client sends.",
+      "path_segment": "customers/qa-fuzz-customer"
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "*",
+      "status": "422",
+      "reason": "The same stateful link mix-up, with the customer the setup checklist's test call creates: its own id where the path takes the internal UUID.",
+      "path_segment": "customers/setup-checklist"
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /api/v1/applications/{application_id}/customers/{customer_id}/suspend",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads true/false as 1/0 for an integer and 0/1 as false/true for a boolean; the meaning is the same, and the console always sends JSON booleans and integers."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /api/v1/policies/preview",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads a numeric string as the number for a rule's `value`; the same check runs on it."
+    },
+    {
+      "check": "positive_data_acceptance",
+      "operation": "GET /api/v1/exports/{export_id}/download",
+      "status": "410",
+      "reason": "An export downloads once: the second fetch is gone (410) by design, so the archive does not linger."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "POST /v1/chat/completions",
+      "status": "413",
+      "reason": "413 is a refusal (the body is over 256 KB, never parsed); Schemathesis's list of rejection codes lacks 413."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "GET /api/v1/review/items",
+      "status": "200",
+      "reason": "A query parameter given twice: the last value applies, and an empty one means no filter, as an absent one does."
+    },
+    {
+      "check": "negative_data_rejection",
+      "operation": "PUT /api/v1/applications/{application_id}/provider/zero-data-retention",
+      "status": "200",
+      "reason": "Pydantic's lax mode reads 0/1 (and 0.0/1.0) as false/true; the meaning is the same, and the console sends JSON booleans."
+    }
+  ]
+}

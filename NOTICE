@@ -1,0 +1,67 @@
+Sentrara
+Copyright 2026 Jonathan Jerrick B
+
+This product ships the following third-party models, unmodified except where
+noted. Each is used under its licence; the revision pinned is the one the build
+fetches and checks (sentrara/infra/models.lock.json).
+
+
+Horizon-Labs/prompt-injection-guard-small
+  Revision  2efc2ed5abecd21eb45c2506d231a65d6e392b85 (onnx/model_quantized.onnx, tokenizer.json)
+  Licence   Apache-2.0
+  Link      https://huggingface.co/Horizon-Labs/prompt-injection-guard-small
+  Built on  jhu-clsp/mmBERT-small (MIT)
+  Trained on, as its model card lists:
+    neuralchemy/Prompt-injection-dataset (Apache-2.0)
+    S-Labs/prompt-injection-dataset (MIT)
+    wambosec/prompt-injections and prompt-injections-subtle (MIT)
+    Lakera/gandalf_ignore_instructions (MIT)
+    hendzh/PromptShield (Apache-2.0)
+    3nesdeniz agentic, english and boundary-pairs train splits (CC-BY-4.0)
+    TrustAIRLab/in-the-wild-jailbreak-prompts (MIT)
+    JailbreakV-28K text templates (MIT)
+    NVIDIA Nemotron RL jailbreak and agentic indirect-injection sets (CC-BY-4.0)
+    rgeada/tool-response-injections (Apache-2.0)
+    microsoft/llmail-inject-challenge, phase 1 (MIT)
+    yanismiraoui/prompt_injections (Apache-2.0)
+    deepset/prompt-injections, train split (Apache-2.0)
+    jackhhao/jailbreak-classifier, train split (Apache-2.0)
+    OpenAssistant/oasst2 (Apache-2.0)
+    CohereLabs/aya_dataset (Apache-2.0)
+    HuggingFaceH4/ultrachat_200k (MIT)
+    bench-llm/or-bench-80k (CC-BY-4.0)
+    fka/prompts.chat (CC0)
+    glaive-function-calling-v2 outputs (Apache-2.0)
+    FineWeb-Edu and FineWeb-2 web text (ODC-BY)
+    synthetic examples generated with Qwen/Qwen3.8-27B (Apache-2.0)
+
+knowledgator/gliner-pii-edge-v1.0
+  Revision  9b7f39b0a2da971a5beea78d35f1539d4009c891 (onnx/model.onnx, tokenizer.json, gliner_config.json)
+  Licence   Apache-2.0
+  Link      https://huggingface.co/knowledgator/gliner-pii-edge-v1.0
+  Built on  jhu-clsp/ettin-encoder-32m
+  Note      Knowledgator does not publish the model's training data. Its pre-
+            and post-processing are reimplemented in numpy in app/ml/gliner.py,
+            following gliner 0.2.30 (Apache-2.0,
+            https://github.com/urchade/GLiNER).
+
+vectara/hallucination_evaluation_model (HHEM-2.1-Open)
+  Revision  de9a5e6ba9ba49531a022dba17e35ffeb2a6fad8
+  Licence   Apache-2.0
+  Link      https://huggingface.co/vectara/hallucination_evaluation_model
+  Built on  google/flan-t5-base, revision 7bcac572ce56db69c1ea7c8af255c5d7c9672fc2
+            (Apache-2.0, https://huggingface.co/google/flan-t5-base), whose
+            tokenizer ships with it
+  Modified  Exported to ONNX and quantized to int8 at build time, with the
+            feed-forward output layers kept in full precision.
+
+minuva/MiniLMv2-toxic-jigsaw-onnx
+  Revision  c035f27b6a6d68770f8069a4829f1715a48b8d51 (model_optimized_quantized.onnx, tokenizer.json)
+  Licence   Apache-2.0 (as declared on the model page, checked 24 Nov 2026)
+  Link      https://huggingface.co/minuva/MiniLMv2-toxic-jigsaw-onnx
+
+Xenova/all-MiniLM-L6-v2
+  Revision  751bff37182d3f1213fa05d7196b954e230abad9 (onnx/model_quantized.onnx, tokenizer.json)
+  Licence   Apache-2.0
+  Link      https://huggingface.co/Xenova/all-MiniLM-L6-v2
+  Built on  sentence-transformers/all-MiniLM-L6-v2 (Apache-2.0)

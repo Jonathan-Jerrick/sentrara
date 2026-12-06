@@ -1,0 +1,14 @@
+# gitleaks configuration for infra/scan.sh: the default rules, plus paths whose
+# long hex strings are SHA-256 digests of published model files, not secrets.
+# Allow-listed by path, never by pattern, so a real key added anywhere else is
+# still found.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "model file digests"
+paths = [
+  '''(^|/)infra/models\.lock\.json$''',
+  '''(^|/)infra/eval/colab_results\.json$''',
+]

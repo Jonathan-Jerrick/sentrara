@@ -1,0 +1,33 @@
+{
+  "embeddings": {
+    "model.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+    "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0"
+  },
+  "entities": {
+    "gliner_config.json": "77e6b57335c4bfd461e9041682196dd6c373a0b09bbd9269ef9e95b807915340",
+    "model.onnx": "4ca588722e6d79447ad4c9c230eeba3d9d472c672a9598184a34e9f77fc35836",
+    "tokenizer.json": "84b3a9b18f04a0ccd03b72d9f871b7e0bec40fd7021ef50bc30a7c3693c11205"
+  },
+  "groundedness": {
+    "by_platform": {
+      "linux/amd64": {
+        "model.onnx": "73c503ee1e9b55624f69c28017619c51817f6ad8816e2f778e1beb6bceb709d0",
+        "model.onnx.data": "1fe35ba8a80ce08b2c22ff46df25046d1e1eca09c636bcede2475e6271e55463",
+        "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+      },
+      "linux/arm64": {
+        "model.onnx": "73c503ee1e9b55624f69c28017619c51817f6ad8816e2f778e1beb6bceb709d0",
+        "model.onnx.data": "1fe35ba8a80ce08b2c22ff46df25046d1e1eca09c636bcede2475e6271e55463",
+        "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+      }
+    }
+  },
+  "injection": {
+    "model.onnx": "61cd0741cdbfcc229e32e1de1392f352736d87d1e8b3c2b67ad9836bb7910d5d",
+    "tokenizer.json": "47834a7dbbb0c4324fe9569fe47955241594a9ee539c9e478755d6fbc51e5f46"
+  },
+  "toxicity": {
+    "model.onnx": "bcd9dfb48cad802ac8f7cd789e1294f1f0b22d532797bd41f5a11694e3c269a0",
+    "tokenizer.json": "91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5911a1854"
+  }
+}

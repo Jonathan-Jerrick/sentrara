@@ -1,0 +1,32 @@
+# Anything not needed inside an image. Secrets first, because a .env baked into
+# a layer is a secret that travels with the image wherever it goes.
+.env
+.env.*
+!.env.example
+
+.git
+.gitignore
+
+console/node_modules
+console/dist
+console/tsconfig.tsbuildinfo
+
+__pycache__
+*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.venv
+venv
+
+tests
+# Except the evaluation sets, which the model build verifies against.
+!tests/fixtures/eval
+.DS_Store
+.coverage
+coverage.json
+.hypothesis
+.schemathesis
+mutants
+e2e
+infra/redteam/node_modules

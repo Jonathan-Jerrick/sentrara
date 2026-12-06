@@ -1,0 +1,223 @@
+{
+  "_note": "Every page the sidebar can offer, the permission that opens it, and the requests it makes. The Shell builds the sidebar from this file and tests/integration/test_console_routes.py checks it against the API, role by role.",
+  "application": [
+    {
+      "path": "",
+      "label": "Overview",
+      "icon": "activity",
+      "permission": "dashboards.read",
+      "end": true,
+      "endpoints": [
+        "/api/v1/dashboard?range=7d&application_id=:app"
+      ]
+    },
+    {
+      "path": "calls",
+      "label": "Calls",
+      "icon": "rows",
+      "permission": "dashboards.read",
+      "endpoints": [
+        "/api/v1/applications/:app/calls?limit=8"
+      ]
+    },
+    {
+      "path": "customers",
+      "label": "Customers",
+      "icon": "person",
+      "permission": "customers.read",
+      "endpoints": [
+        "/api/v1/applications/:app/customers?sort=risk"
+      ]
+    },
+    {
+      "path": "policies",
+      "label": "Policies",
+      "icon": "shield",
+      "permission": "policies.read",
+      "endpoints": [
+        "/api/v1/policies?application_id=:app"
+      ]
+    },
+    {
+      "path": "sandbox",
+      "label": "Sandbox",
+      "icon": "flask",
+      "permission": "policies.write",
+      "endpoints": [
+        "/api/v1/policies?application_id=:app"
+      ]
+    },
+    {
+      "path": "connect",
+      "label": "Connect",
+      "icon": "plug",
+      "permission": "applications.read",
+      "endpoints": [
+        "/api/v1/applications/:app"
+      ]
+    },
+    {
+      "path": "settings",
+      "label": "Settings",
+      "icon": "cog",
+      "permission": "applications.read",
+      "endpoints": [
+        "/api/v1/applications/:app",
+        "/api/v1/applications/:app/provider"
+      ]
+    }
+  ],
+  "organization": [
+    {
+      "path": "/app/setup",
+      "label": "Setup checklist",
+      "icon": "check",
+      "permission": "applications.write",
+      "endpoints": [
+        "/api/v1/setup"
+      ]
+    },
+    {
+      "path": "/app/overview",
+      "label": "Overview",
+      "icon": "activity",
+      "permission": "dashboards.read",
+      "endpoints": [
+        "/api/v1/dashboard?range=7d"
+      ]
+    },
+    {
+      "path": "/app/activity",
+      "label": "Activity",
+      "icon": "rows",
+      "permission": "dashboards.read",
+      "endpoints": [
+        "/api/v1/activity?limit=5"
+      ]
+    },
+    {
+      "path": "/app",
+      "label": "Applications",
+      "icon": "grid",
+      "permission": "applications.read",
+      "end": true,
+      "endpoints": [
+        "/api/v1/applications"
+      ]
+    },
+    {
+      "path": "/app/usage",
+      "label": "Usage and savings",
+      "icon": "coins",
+      "permission": "savings.read",
+      "endpoints": [
+        "/api/v1/usage?range=30d"
+      ]
+    },
+    {
+      "path": "/app/policies",
+      "label": "Organisation policies",
+      "icon": "shield",
+      "permission": "policies.read",
+      "endpoints": [
+        "/api/v1/policies"
+      ]
+    },
+    {
+      "path": "/app/review",
+      "label": "Review queue",
+      "icon": "inbox",
+      "permission": "review.read",
+      "endpoints": [
+        "/api/v1/review/items",
+        "/api/v1/review/metrics"
+      ]
+    },
+    {
+      "path": "/app/detectors",
+      "label": "Detectors",
+      "icon": "gauge",
+      "permission": "applications.read",
+      "endpoints": [
+        "/api/v1/detectors?range=7d"
+      ]
+    },
+    {
+      "path": "/app/alerts",
+      "label": "Alerts and incidents",
+      "icon": "bell",
+      "permission": "alerts.read",
+      "endpoints": [
+        "/api/v1/alerts/rules",
+        "/api/v1/incidents"
+      ]
+    },
+    {
+      "path": "/app/webhooks",
+      "label": "Webhooks",
+      "icon": "send",
+      "permission": "keys.manage",
+      "endpoints": [
+        "/api/v1/webhooks"
+      ]
+    },
+    {
+      "path": "/app/privacy",
+      "label": "Privacy",
+      "icon": "lock",
+      "permission": "privacy.read",
+      "endpoints": [
+        "/api/v1/privacy"
+      ]
+    },
+    {
+      "path": "/app/audit",
+      "label": "Audit log",
+      "icon": "list",
+      "permission": "audit.read",
+      "endpoints": [
+        "/api/v1/audit",
+        "/api/v1/audit/verify",
+        "/api/v1/ledger/public-key"
+      ]
+    },
+    {
+      "path": "/app/ledger",
+      "label": "Ledger",
+      "icon": "link",
+      "permission": "audit.read",
+      "endpoints": [
+        "/api/v1/ledger/verify"
+      ]
+    },
+    {
+      "path": "/app/reports",
+      "label": "Reports",
+      "icon": "file",
+      "permission": "reports.read",
+      "endpoints": [
+        "/api/v1/reports/monthly?month=2026-11",
+        "/api/v1/reports/controls"
+      ]
+    },
+    {
+      "path": "/app/members",
+      "label": "Members and security",
+      "icon": "users",
+      "permission": "members.invite",
+      "endpoints": [
+        "/api/v1/members",
+        "/api/v1/invites"
+      ]
+    },
+    {
+      "path": "/app/help",
+      "label": "Help and status",
+      "icon": "help",
+      "permission": "account",
+      "endpoints": [
+        "/api/v1/status"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+[project]
+name = "sentrara"
+version = "1.0.0"
+description = "A flight recorder for LLM traffic, and the guardrail you can prove before switching it on."
+requires-python = ">=3.12"
+
+dependencies = [
+  "fastapi==0.136.3",
+  "uvicorn[standard]==0.42.0",
+  "pydantic==2.13.4",
+  "pydantic-settings==2.14.2",
+  "sqlalchemy[asyncio]==2.0.52",
+  "alembic==1.19.1",
+  "asyncpg==0.31.0",
+  "httpx==0.28.1",
+  "cryptography==50.0.1",
+  "orjson==3.11.6",
+  "redis[hiredis]>=5.0,<6",
+  # Detector inference. CPU only: onnxruntime, a fast tokenizer, and the array
+  # library they both speak. No torch anywhere — the models ship as ONNX, so
+  # nothing here needs a training framework to run one.
+  "onnxruntime==1.30.0",
+  "tokenizers==0.23.2",
+  "numpy==2.5.3",
+  # Member sign-in: Argon2id password hashes, RFC 6238 codes, and the
+  # enrolment QR rendered server-side as SVG so no script draws it.
+  "argon2-cffi==25.1.0",
+  "pyotp==2.10.0",
+  "segno==1.6.6",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==9.1.0",
+  "pytest-asyncio==1.3.0",
+  "ruff==0.15.4",
+  "mypy==1.19.0",
+  # infra/browser_check.py drives Chromium against a running stack.
+  "playwright==1.65.2",
+  # infra/fuzz_check.py fuzzes the running API from its OpenAPI schema.
+  "schemathesis==4.34.4",
+  # Branch coverage, and the gates CI holds it to.
+  "pytest-cov==7.1.0",
+  # Property-based tests of the invariants the security core depends on.
+  "hypothesis==6.170.27",
+  # Mutation testing of the security core (weekly workflow).
+  "mutmut==3.9.0",
+  # Random test order with a printed seed, to catch order dependence.
+  "pytest-randomly==5.1.0",
+  # Moves the clock for boundary tests (midnight IST, month and year ends).
+  "time-machine==3.6.0",
+]
+
+# Build-time only, for infra/fetch_models.py, in an image stage that is then
+# thrown away. torch and transformers are here for one job: exporting the
+# groundedness model to ONNX and checking tokenizers against the ones the
+# models were trained with. Versions are the ones the evaluation measured.
+models = [
+  "huggingface-hub==1.32.0",
+  "onnx==1.23.0",
+  "torch==2.14.1",
+  "transformers==5.22.1",
+]
+
+[tool.uv.sources]
+# CPU wheels. The default Linux x86_64 wheel pulls in gigabytes of CUDA.
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = [
+  "E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF", "ASYNC",
+  "C90", "ARG", "ERA", "RET", "PIE", "PT", "BLE",
+  # Pylint's errors and warnings, and two conventions; its refactor rules
+  # (magic values, argument counts) flag FastAPI handlers by their nature.
+  "PLE", "PLW", "PLC0206", "PLC0207",
+]
+# PLW0603: `global` is how lazy process-wide singletons and their lock-guarded
+# counters are kept here, and tests replace those singletons by name.
+ignore = ["E501", "B008", "N818", "RUF001", "RUF002", "RUF003", "PLW0603"]
+
+[tool.ruff.lint.mccabe]
+# A function past 15 independent paths is one its tests can no longer walk
+# path by path; the gateway's ordered refusals are split into steps to fit.
+max-complexity = 15
+
+[tool.ruff.lint.per-file-ignores]
+# Fixtures are requested by parameter name and used only for what they set up;
+# test doubles keep the signature of what they stand in for.
+"tests/**" = ["ARG001", "ARG002", "ARG005"]
+"e2e/**" = ["ARG001", "ARG002", "ARG005"]
+# Detectors and conditions implement one interface; each reads what it needs.
+"app/modules/detect/{evasion,patterns,models}.py" = ["ARG002"]
+"app/modules/governance/rules.py" = ["ARG002"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+# Strict, so an untyped value cannot quietly spread: one `Any` returned from an
+# untyped library call makes every call through it unchecked, which is how a
+# typed codebase stops catching anything while still appearing to pass.
+strict = true
+# The exception to strict, because third-party stubs are not this project's to
+# supply and a missing one would otherwise block the whole check.
+ignore_missing_imports = true
+exclude = ["alembic/"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q --strict-markers"
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+# SQLAlchemy's async engine runs each query in a greenlet; without this the
+# lines it runs there are missed.
+concurrency = ["thread", "greenlet"]
+
+[tool.coverage.report]
+# The whole app; the security core's stricter floors are infra/coverage_gate.py's.
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "@overload", "raise NotImplementedError"]
+
+[tool.mutmut]
+# The security core only. Each mutant runs just the selected tests that called
+# its function on the clean run (mutmut records that per function).
+source_paths = ["app"]
+only_mutate = [
+  "app/core/passwords.py",
+  "app/core/csrf.py",
+  "app/core/totp.py",
+  "app/core/csvsafe.py",
+  "app/core/outbound.py",
+  "app/core/hashing.py",
+  "app/modules/identity/lockout.py",
+  "app/modules/detect/redact.py",
+  "app/modules/detect/patterns.py",
+  "app/modules/governance/rules.py",
+  "app/modules/customers/service.py",
+  "app/modules/audit/chain.py",
+  "app/modules/ledger/writer.py",
+]
+# Log text is not behaviour. (Patterns skip single lines, not whole functions.)
+do_not_mutate_patterns = ['^\s*logger\.(debug|info|warning|error|exception)\(']
+# test_csvsafe imports infra/verify_export.py; mutmut copies a file only into a
+# directory that exists, so a small directory goes first to create infra/.
+also_copy = ["infra/postgres", "infra/verify_export.py"]
+# Each pytest session in its own fork: tests/conftest.py shuts the detector
+# thread pools down when a session ends, so two cannot share a process.
+process_isolation = "forkserver"
+pytest_add_cli_args = ["-p", "no:randomly", "-p", "no:cacheprovider"]
+pytest_add_cli_args_test_selection = [
+  "tests/test_passwords.py",
+  "tests/test_csrf.py",
+  "tests/test_totp.py",
+  "tests/test_csvsafe.py",
+  "tests/test_outbound.py",
+  "tests/test_hashing.py",
+  "tests/test_ledger.py",
+  "tests/test_redact.py",
+  "tests/test_detect.py",
+  "tests/test_rules.py",
+  "tests/test_suspension_units.py",
+  "tests/test_customer_safety_units.py",
+  "tests/property",
+  "tests/mutation",
+  # Postgres-backed, for lockout only: they skip without DATABASE_URL, and the
+  # lockout pass runs them one mutant at a time (see the run commands).
+  "tests/integration/test_one_at_a_time.py::test_the_failure_count_survives_an_incident_that_cannot_open",
+  "tests/integration/test_one_at_a_time.py::test_a_failure_racing_the_lock_does_not_count_toward_the_next",
+  "tests/integration/test_security_fixes.py::test_failures_from_many_addresses_lock_the_account_and_say_nothing_more",
+  "tests/integration/test_security_fixes.py::test_the_lock_doubles_to_at_most_four_hours",
+  "tests/integration/test_security_fixes.py::test_twenty_failures_in_an_hour_open_a_security_incident",
+]

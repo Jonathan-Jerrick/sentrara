@@ -1,0 +1,8 @@
+[Unit]
+Description=One pg_dump of Sentrara's database, kept BACKUP_KEEP_DAYS days on this instance
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/sentrara/bin/compose.sh --profile backup run --rm --no-deps -e BACKUP_ONCE=1 backup

@@ -1,0 +1,10 @@
+# What the rename check may still find, and why. The check, run from the folder
+# that holds both repositories:
+#   grep -rniIE --exclude-dir={node_modules,.venv,.mypy_cache,.ruff_cache,.pytest_cache,.hypothesis,dist,.git,__pycache__} \
+#     --exclude-dir=archive "control ?plane|control[-_]plane|\bcp_|\bCP_" .
+# Every line it prints must match an entry: path, then what the line contains, then why.
+
+sentrara/infra/rename-allowlist.txt | these entries and the pattern above | this file names what it allows
+Project Overview (archive before m11).md | any line | the project's history before milestone 11, kept unedited by decision
+Project Overview.md | controlplaneenv | the conda env kept its name; renaming it was optional and not done
+Project Overview.md | archive/controlplane-history.bundle | the old history's bundle, whose name was fixed when it was made

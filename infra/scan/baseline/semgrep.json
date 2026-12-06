@@ -1,0 +1,180 @@
+{
+  "accepted": [
+    {
+      "id": "python.django.security.nan-injection.nan-injection|app/core/csrf.py|76f778e25ca5",
+      "reason": "False positive: compares the CSRF cookie and header as strings in constant time; no float() conversion of input anywhere near."
+    },
+    {
+      "id": "python.lang.security.audit.insecure-file-permissions.insecure-file-permissions|infra/scan/scan.py|fcc07e6e4a2b",
+      "reason": "The scan's own private temp directory, opened so ZAP's container user can write its report; removed when the scan ends."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|alembic/env.py|474aba653038",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|alembic/env.py|e27dca0a3ec6",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|00811fc35db7",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|0982f57a81fe",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|0b45b7621989",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|179231bd43ce",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|8fe8530d4371",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|a60905217b4e",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|c110ce698393",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|e63608990c63",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/db/grants.py|e689a7a83bec",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/alerts/service.py|5c5259899db5",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/alerts/service.py|627c1975fbd8",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/alerts/service.py|847840481048",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/alerts/service.py|9486f0422f53",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/alerts/service.py|95ed55d7ca28",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/alerts/service.py|cbcfcefae628",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/detectors.py|5a1d0ee77531",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/detectors.py|6c995172cd30",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/detectors.py|760273798982",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/queries.py|0f12f70eb13f",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/queries.py|1dba40bb0e39",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/queries.py|6fb6e20a858a",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/queries.py|b4ced3b50ca4",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/queries.py|c74e3d391720",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/queries.py|c76cc3e38024",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/queries.py|f05d07159fe9",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/metrics/usage_page.py|72eb8d4f2c64",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/privacy/retention.py|ad95e654169a",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/privacy/service.py|085637bc9989",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/privacy/service.py|289ba2c326ed",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/privacy/service.py|7c6f617b9b87",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/privacy/service.py|a6e13faf6b44",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/reports/monthly.py|03190f5e6421",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/reports/monthly.py|3f43c8656e7c",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/reports/monthly.py|8deeb56557c0",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/reports/monthly.py|948a2db05a60",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/reports/monthly.py|b8ba862d1d6a",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/reports/monthly.py|d8dc776fbb89",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/review/service.py|1449600b70da",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|app/modules/review/service.py|8d98b2b48273",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    },
+    {
+      "id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text|infra/security_check.py|a904245a6bef",
+      "reason": "SQL assembled from code constants (schema, table, role and clause names, current_database()); every request value is a bound parameter. Each call site reviewed."
+    }
+  ]
+}

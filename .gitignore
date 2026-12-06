@@ -1,0 +1,45 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Node
+console/node_modules/
+infra/redteam/node_modules/
+console/tsconfig.tsbuildinfo
+
+# The console build. Generated during the image build from console/src, so a
+# stale copy in the tree would be served instead of the code that was pushed.
+console/dist/
+
+# Tooling
+.DS_Store
+
+# Prepared detector weights. 286 MB of build input, reproducible from
+# infra/fetch_models.py, and never a thing to carry in history.
+infra/models/*
+!infra/models/.keep
+.schemathesis/
+
+# Test outputs: coverage data and reports, mutation-testing copies, Hypothesis's examples.
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+mutants/
+.hypothesis/
+console/coverage/
+e2e/node_modules/
+e2e/artifacts/
+coverage.json
+backups/

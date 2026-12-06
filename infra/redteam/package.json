@@ -1,0 +1,8 @@
+{
+  "name": "sentrara-redteam",
+  "private": true,
+  "description": "promptfoo, pinned, for infra/redteam/run.py. Local generation only.",
+  "devDependencies": {
+    "promptfoo": "0.126.0"
+  }
+}

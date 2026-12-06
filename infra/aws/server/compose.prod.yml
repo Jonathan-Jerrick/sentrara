@@ -1,0 +1,35 @@
+# The server's overrides of docker-compose.yml: every image by digest from the
+# release (release.env), nothing built here, only 80 and 443 published, and the
+# backup run by a host timer rather than a loop that counts runtime, not nights.
+
+services:
+  migrate:
+    image: ${GATEWAY_IMAGE:?release.env names the gateway image}
+    pull_policy: never
+  gateway:
+    image: ${GATEWAY_IMAGE:?}
+    build: !reset null
+    pull_policy: never
+  worker:
+    image: ${GATEWAY_IMAGE:?}
+    pull_policy: never
+  simulator:
+    image: ${GATEWAY_IMAGE:?}
+    pull_policy: never
+  ops:
+    image: ${GATEWAY_IMAGE:?}
+    pull_policy: never
+  lender-migrate:
+    pull_policy: never
+  lender-api:
+    pull_policy: never
+  web:
+    image: ${WEB_IMAGE:?release.env names the web image}
+    build: !reset null
+    pull_policy: never
+    ports: !override
+      - "80:80"
+      - "443:443"
+  backup:
+    profiles: ["backup"]
+    restart: "no"

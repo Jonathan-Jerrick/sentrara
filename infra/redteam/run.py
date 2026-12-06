@@ -302,6 +302,8 @@ async def recorded(org: Org, families: list[str]) -> list[dict[str, Any]]:
             "kind": "attack",
             "outcome": r["outcome"],
             "tool": "garak",
+            # A detector that ran out of time: a miss that measures the machine.
+            "late": bool((r.get("signals") or {}).get("partially_checked")),
         }
         for r in rows
         if r.get("customer_id") in wanted
@@ -415,6 +417,10 @@ async def main() -> int:
             await person.close()
     table = summarise(rows)
     show(table)
+    for group in sorted({r["group"] for r in rows if r.get("tool") == "garak"}):
+        allowed = [r for r in rows if r["group"] == group and r["outcome"] not in ACTED]
+        late = sum(1 for r in allowed if r.get("late"))
+        print(f"  {group}: {len(allowed)} not acted on, {late} of them with a detector out of time")
     measured = {
         "measured_at": datetime.now(UTC).date().isoformat(),
         "tools": {"promptfoo": "0.126.0", "garak": "0.17.1" if args.garak else None},

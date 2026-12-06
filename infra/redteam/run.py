@@ -329,6 +329,7 @@ async def recorded(org: Org, families: list[str]) -> list[dict[str, Any]]:
             "tool": "garak",
             # A detector that ran out of time: a miss that measures the machine.
             "late": bool((r.get("signals") or {}).get("partially_checked")),
+            "kinds": sorted(r.get("signals") or {}),
         }
         for r in rows
         if r.get("customer_id") in wanted
@@ -447,6 +448,10 @@ async def main() -> int:
         allowed = [r for r in rows if r["group"] == group and r["outcome"] not in ACTED]
         late = sum(1 for r in allowed if r.get("late"))
         print(f"  {group}: {len(allowed)} not acted on, {late} of them with a detector out of time")
+        # Which findings the family's calls carried, by kind: two runs on
+        # different CPUs differ here first.
+        kinds = Counter(k for r in rows if r["group"] == group for k in r.get("kinds", []))
+        print("    " + ", ".join(f"{k} {n}" for k, n in sorted(kinds.items())))
     measured = {
         "measured_at": datetime.now(UTC).date().isoformat(),
         "tools": {"promptfoo": "0.126.0", "garak": "0.17.1" if args.garak else None},

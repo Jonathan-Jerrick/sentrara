@@ -671,7 +671,9 @@ async def _limits(call: _Call) -> None:
             raise await call.refuse(exc) from None
         call.held.releases.append(lambda: admission.give_back_large(caller.key_id, call.call_id))
 
-    if not _allowed(call.application, call.provider, call.model):
+    # A route that could not be resolved is refused for that reason in
+    # `_allowance`; the allowlist judges only a route the call could take.
+    if call.unroutable is None and not _allowed(call.application, call.provider, call.model):
         raise await call.refuse(ModelNotAllowed(call.requested))
     call.payload["model"] = call.model
     call.removed = strip_unsupported(call.payload, call.provider)

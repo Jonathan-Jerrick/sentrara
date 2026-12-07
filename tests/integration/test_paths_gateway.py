@@ -246,6 +246,19 @@ async def test_a_revoked_provider_key_is_reported_as_that_key_when_routing(
     assert record["model"] == "openai/gpt-oss-20b"
 
 
+async def test_a_revoked_provider_key_is_named_even_with_a_model_allowlist(
+    client: httpx.AsyncClient, clean_db: None, upstream: Upstream
+) -> None:
+    app_id, key = await live(client, allowed_models=["groq/openai/gpt-oss-20b"])
+    await redis_client(Purpose.CACHE).delete(f"models:{app_id}:groq")
+    upstream.reject = True
+    refused = await post(client, key, {"model": "openai/gpt-oss-20b", "messages": said()})
+    assert refused.status_code == 502
+    assert refused.json()["error"]["code"] == "provider_key_refused"
+    (record,) = await drain()
+    assert record["error_code"] == "provider_key_refused"
+
+
 async def test_a_provider_key_revoked_after_the_list_was_cached_is_reported_as_that_key(
     client: httpx.AsyncClient, clean_db: None, upstream: Upstream
 ) -> None:

@@ -1177,15 +1177,23 @@ def main(argv: list[str]) -> int:
     if seed_url := os.environ.get("SEED_DATABASE_URL"):
         os.environ["DATABASE_URL"] = seed_url
         get_settings.cache_clear()
-    if get_settings().env != "development":
-        if "--empty-database" not in argv:
-            print("Refusing to seed: ENV is not development.", file=sys.stderr)
-            return 1
-        if asyncio.run(_organizations()):
-            print("Refusing to seed: the database already has organisations.", file=sys.stderr)
-            return 1
+    production = get_settings().env != "development"
+    if production and "--empty-database" not in argv:
+        print("Refusing to seed: ENV is not development.", file=sys.stderr)
+        return 1
 
-    credentials = asyncio.run(demo())
+    async def seeded() -> dict[str, str] | None:
+        # One event loop for the check and the seed: the engine's connections
+        # belong to the loop that opened them.
+        if production and await _organizations():
+            await dispose()
+            return None
+        return await demo()
+
+    credentials = asyncio.run(seeded())
+    if credentials is None:
+        print("Refusing to seed: the database already has organisations.", file=sys.stderr)
+        return 1
     keys = {k: credentials.pop(k) for k in list(credentials) if k.startswith("LENDER_")}
     checks = {line: credentials.pop(line) for line in ("CHECK_PRIVACY", "CHECK_SECURITY")}
     print(

@@ -79,12 +79,16 @@ docker logout "$registry" > /dev/null
 [ "$pulled" = 1 ] || fail "pulling from ECR failed"
 docker pull -q "$lender"
 
-up "$release"
-
 # The demo seed, once, on an empty database. Its logins stay on this machine.
-organizations=$(RELEASE="$release" "$ROOT/bin/compose.sh" exec -T postgres \
-  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM identity.organizations"')
-if [ "$organizations" = 0 ]; then
+# Demo Lender will not start in production without the key the seed makes, so
+# until .env has it only Sentrara comes up (the gateway and what it needs).
+if ! grep -q '^LENDER_SENTRARA_KEY=.' "$ROOT/.env"; then
+  RELEASE="$release" "$ROOT/bin/compose.sh" up -d --wait --wait-timeout 900 gateway
+  organizations=$(RELEASE="$release" "$ROOT/bin/compose.sh" exec -T postgres \
+    sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM identity.organizations"')
+  # Never seed over data: a database with organisations but no lender key in
+  # .env needs a person to look.
+  [ "$organizations" = 0 ] || fail "no LENDER_SENTRARA_KEY in $ROOT/.env, but the database is not empty"
   echo "seeding the demo organisation"
   owner_password=$(sed -n 's/^SENTRARA_OWNER_DB_PASSWORD=//p' "$ROOT/.env")
   export SEED_DATABASE_URL="postgresql+asyncpg://sentrara_owner:${owner_password}@postgres:5432/sentrara"
@@ -93,9 +97,10 @@ if [ "$organizations" = 0 ]; then
   unset SEED_DATABASE_URL owner_password
   chmod 600 /root/sentrara-logins.txt
   grep -E '^LENDER_SENTRARA_(SMALL_)?KEY=' /root/sentrara-logins.txt >> "$ROOT/.env"
-  up "$release"
   echo "seeded: the logins are in /root/sentrara-logins.txt"
 fi
+
+up "$release"
 
 current=$(readlink -e "$ROOT/current" || true)
 if [ -n "$current" ] && [ "$current" != "$release" ]; then

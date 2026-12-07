@@ -144,13 +144,18 @@ deploy() {
   web=$(jq -er .web <<< "$manifest")
   config=$(jq -er .config <<< "$manifest")
   lender=$(jq -er .lender <<< "$manifest")
-  local ecr='^[0-9]{12}\.dkr\.ecr\.ap-south-2\.amazonaws\.com/sentrara/' digest='@sha256:[0-9a-f]{64}$'
+  local digest='@sha256:[0-9a-f]{64}$' account registry
   # These go into a command run as root: nothing but digests gets that far.
-  [[ $gateway =~ ${ecr}gateway${digest} ]] || die "the manifest's gateway is not an ECR digest"
-  [[ $web =~ ${ecr}web${digest} ]] || die "the manifest's web is not an ECR digest"
-  [[ $config =~ ${ecr}config${digest} ]] || die "the manifest's config is not an ECR digest"
+  [[ $gateway =~ ^sentrara/gateway${digest} ]] || die "the manifest's gateway is not a digest"
+  [[ $web =~ ^sentrara/web${digest} ]] || die "the manifest's web is not a digest"
+  [[ $config =~ ^sentrara/config${digest} ]] || die "the manifest's config is not a digest"
   [[ $lender =~ ^ghcr\.io/jonathan-jerrick/sentrara-demo-lender${digest} ]] \
     || die "the manifest's lender is not a GHCR digest"
+  # The manifest is public and names no account: the registry is this profile's.
+  account=$(aws sts get-caller-identity --query Account --output text)
+  [[ $account =~ ^[0-9]{12}$ ]] || die "could not read the AWS account"
+  registry=$account.dkr.ecr.$AWS_REGION.amazonaws.com
+  gateway=$registry/$gateway web=$registry/$web config=$registry/$config
   id=$(instance)
   [ "$(aws ec2 describe-instances --instance-ids "$id" \
     --query 'Reservations[0].Instances[0].State.Name' --output text)" = running ] \

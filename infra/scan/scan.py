@@ -10,6 +10,9 @@ with a reason. Anything not in the baseline fails the scan.
 
 `--record` writes this run's new findings into the baselines with an empty
 reason; the scan refuses a baseline entry without one, so each must be triaged.
+Image vulnerabilities (HIGH and CRITICAL) follow ECR's rule: one with a released
+fix fails even when baselined, unless its entry has `upstream` (the fix is in a
+binary we do not build); one with no fix needs a baselined reason.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 BASELINES = HERE / "baseline"
@@ -74,6 +78,9 @@ TRIVY_CACHE = "sentrara-scan-trivy-cache"
 class Finding:
     id: str
     summary: str
+    # A vulnerability with a released fix: never accepted from the baseline,
+    # unless its entry names the upstream binary that has not shipped the fix.
+    fixable: bool = False
 
 
 @dataclass
@@ -293,21 +300,30 @@ def trivy_images(_root: Path) -> list[Finding]:
             out_json = docker(
                 "trivy",
                 "image", "--input", f"/in/{tar.name}", "--severity", "HIGH,CRITICAL",
-                "--ignore-unfixed", "--scanners", "vuln", "--format", "json", "--quiet",
+                "--scanners", "vuln", "--format", "json", "--quiet",
                 mounts={Path(out): "/in:ro", Path(TRIVY_CACHE): "/root/.cache/trivy"},
             )  # fmt: skip
             scanned = report(out_json, f"trivy {image}")
             assert isinstance(scanned, dict)
+            # One finding per image and vulnerability; Debian splits one source
+            # package into many binary ones, each reported separately.
+            grouped: dict[str, list[dict[str, Any]]] = {}
             for result in scanned.get("Results") or []:
                 for vuln in result.get("Vulnerabilities") or []:
-                    found.append(
-                        Finding(
-                            f"{image}|{vuln['VulnerabilityID']}|{vuln['PkgName']}",
-                            f"{image}: {vuln['PkgName']} {vuln.get('InstalledVersion')} "
-                            f"{vuln['VulnerabilityID']} ({vuln['Severity']}, fixed in "
-                            f"{vuln.get('FixedVersion')})",
-                        )
+                    grouped.setdefault(vuln["VulnerabilityID"], []).append(vuln)
+            for cve, vulns in sorted(grouped.items()):
+                fixed = sorted({v["FixedVersion"] for v in vulns if v.get("FixedVersion")})
+                packages = ", ".join(
+                    sorted({f"{v['PkgName']} {v.get('InstalledVersion')}" for v in vulns})
+                )
+                found.append(
+                    Finding(
+                        f"{image}|{cve}",
+                        f"{image}: {cve} ({vulns[0]['Severity']}) in {packages}; "
+                        + (f"fixed in {', '.join(fixed)}" if fixed else "no fix released"),
+                        fixable=bool(fixed),
                     )
+                )
             tar.unlink()
     return found
 
@@ -472,6 +488,15 @@ def baseline(tool: str) -> dict[str, str]:
     return {entry["id"]: entry["reason"] for entry in json.loads(path.read_text())["accepted"]}
 
 
+def upstream_fixes(tool: str) -> set[str]:
+    """Fixable findings accepted only because the fix is inside a binary we do
+    not build (an upstream release that has not shipped it yet)."""
+    path = BASELINES / f"{tool}.json"
+    if not path.exists():
+        return set()
+    return {e["id"] for e in json.loads(path.read_text())["accepted"] if e.get("upstream")}
+
+
 def record(tool: str, findings: list[Finding]) -> None:
     accepted = baseline(tool)
     entries = [{"id": i, "reason": r} for i, r in accepted.items()]
@@ -526,8 +551,11 @@ def main() -> int:
                 failed = True
                 continue
             accepted = baseline(name)
+            upstream = upstream_fixes(name)
             unreasoned = [i for i, reason in accepted.items() if not reason.strip()]
-            new = [f for f in findings if f.id not in accepted]
+            new = [
+                f for f in findings if f.id not in accepted or (f.fixable and f.id not in upstream)
+            ]
             stale = set(accepted) - {f.id for f in findings}
             status = "PASS" if not new and not unreasoned else "FAIL"
             failed |= status == "FAIL"

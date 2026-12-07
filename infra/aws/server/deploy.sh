@@ -6,8 +6,8 @@
 #   deploy.sh restore <tag>     a release still on this server
 #
 # Installs the host scripts and units, pulls the release's images by digest
-# with the instance role, brings the stack up and waits for health, seeds an
-# empty database once, and keeps the images of the last two releases only.
+# with the instance role, then install.sh brings the release up (seeding an
+# empty database once); keeps the images of the last two releases only.
 set -euo pipefail
 
 ROOT=/opt/sentrara
@@ -61,14 +61,6 @@ systemctl start sentrara-idle-stop.timer sentrara-backup.timer
 systemctl start sentrara-duckdns.service
 "$ROOT/bin/make-env.sh"
 
-umask 077
-cat > "$release/release.env" << EOF
-RELEASE_TAG=$tag
-GATEWAY_IMAGE=$gateway
-WEB_IMAGE=$web
-LENDER_IMAGE=$lender
-EOF
-
 registry=${gateway%%/*}
 aws ecr get-login-password --region "$REGION" \
   | docker login --username AWS --password-stdin "$registry" > /dev/null
@@ -79,43 +71,11 @@ docker logout "$registry" > /dev/null
 [ "$pulled" = 1 ] || fail "pulling from ECR failed"
 docker pull -q "$lender"
 
-# The demo seed, once, on an empty database. Its logins stay on this machine.
-# Demo Lender will not start in production without the key the seed makes, so
-# until .env has it only Sentrara comes up (the gateway and what it needs).
-if ! grep -q '^LENDER_SENTRARA_KEY=.' "$ROOT/.env"; then
-  RELEASE="$release" "$ROOT/bin/compose.sh" up -d --wait --wait-timeout 900 gateway
-  organizations=$(RELEASE="$release" "$ROOT/bin/compose.sh" exec -T postgres \
-    sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM identity.organizations"')
-  # Never seed over data: a database with organisations but no lender key in
-  # .env needs a person to look.
-  [ "$organizations" = 0 ] || fail "no LENDER_SENTRARA_KEY in $ROOT/.env, but the database is not empty"
-  echo "seeding the demo organisation"
-  owner_password=$(sed -n 's/^SENTRARA_OWNER_DB_PASSWORD=//p' "$ROOT/.env")
-  export SEED_DATABASE_URL="postgresql+asyncpg://sentrara_owner:${owner_password}@postgres:5432/sentrara"
-  RELEASE="$release" "$ROOT/bin/compose.sh" run --rm --no-deps -e SEED_DATABASE_URL \
-    --entrypoint python gateway -m app.seed demo --empty-database > /root/sentrara-logins.txt
-  unset SEED_DATABASE_URL owner_password
-  chmod 600 /root/sentrara-logins.txt
-  grep -E '^LENDER_SENTRARA_(SMALL_)?KEY=' /root/sentrara-logins.txt >> "$ROOT/.env"
-  echo "seeded: the logins are in /root/sentrara-logins.txt"
-fi
+"$ROOT/bin/install.sh" "$tag" "$gateway" "$web" "$lender"
 
-up "$release"
-
-current=$(readlink -e "$ROOT/current" || true)
-if [ -n "$current" ] && [ "$current" != "$release" ]; then
-  ln -sfn "$current" "$ROOT/previous"
-fi
-ln -sfn "$release" "$ROOT/current"
-
-# Keep the last two releases: their directories and their images.
-keep=("$release")
-previous=$(readlink -e "$ROOT/previous" || true)
-[ -n "$previous" ] && keep+=("$previous")
-for dir in "$ROOT"/releases/*/; do
-  dir=${dir%/}
-  [[ " ${keep[*]} " == *" $dir "* ]] || rm -r -- "$dir"
-done
+# Keep the images of the last two releases only.
+keep=("$ROOT/current")
+[ -e "$ROOT/previous" ] && keep+=("$ROOT/previous")
 wanted=$(cat "${keep[@]/%//release.env}" | sed -n 's/^[A-Z_]*_IMAGE=//p')
 docker image ls --digests --format '{{.Repository}}@{{.Digest}} {{.ID}}' \
   | grep -E "^(${ECR#^}|${LENDER_REPO#^})" \

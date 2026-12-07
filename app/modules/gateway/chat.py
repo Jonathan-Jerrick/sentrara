@@ -36,10 +36,12 @@ from app.core.errors import (
     NoProviderConfigured,
     PayloadTooLarge,
     PolicyBlocked,
+    ProviderKeyRefused,
     RateLimited,
     RecordingUnavailable,
     SpendCapReached,
     UpstreamError,
+    UpstreamUnavailable,
 )
 from app.core.logging import get_logger, request_id_var
 from app.db.models import Application, EndUser, ProviderConnection, RecordingRefusal
@@ -90,19 +92,30 @@ async def _reroute(
     requested: str,
     provider: Provider,
     model: str,
-) -> tuple[Provider, str, str | None]:
+) -> tuple[Provider, str, str | None, AppError | None]:
     """A model named the way the connected provider's docs name it
     (`openai/gpt-oss-20b` on Groq) goes to that provider when it serves that
-    exact id. Otherwise the route stands, with the id that would work if any."""
+    exact id. Otherwise the route stands, with the id that would work if any.
+    When the connected provider cannot be asked, its failure is what the call
+    is refused with, not the provider parsed from the name: that one was never
+    going to be used."""
     connected = PROVIDERS[connection.provider]
-    served = await catalogue.chat_models(
-        application.id, connected, lambda: pipeline.unseal_key(connection)
-    )
-    if not served:
-        return provider, model, None
+    try:
+        served = await catalogue.chat_models(
+            application.id, connected, lambda: pipeline.unseal_key(connection)
+        )
+    except ProviderKeyRefused as exc:
+        return provider, model, None, exc
+    if served is None:
+        unreachable = UpstreamUnavailable(
+            f"{connected.label}, the provider connected to this application, could not be "
+            "asked which models it serves. Please try again in a few minutes.",
+            retry_after_s=30,
+        )
+        return provider, model, None, unreachable
     if requested in served:
-        return connected, requested, None
-    return provider, model, (f"{connected.id}/{model}" if model in served else None)
+        return connected, requested, None, None
+    return provider, model, (f"{connected.id}/{model}" if model in served else None), None
 
 
 # Postgres stores no NUL in text and no lone surrogate in JSON, and an
@@ -474,6 +487,7 @@ class _Call:
     provider: Provider = DEMO
     model: str = ""
     instead: str | None = None
+    unroutable: AppError | None = None
     flat: Any = None
     external: str | None = None
     consent: bool = False
@@ -503,6 +517,23 @@ class _Call:
         assert self.context is not None
         return self.context
 
+    @property
+    def _recorded_provider(self) -> Provider:
+        # A connected provider that could not be asked is where the failure is.
+        if self.unroutable is not None and self.connected is not None:
+            return self.connected
+        return self.provider
+
+    @property
+    def _recorded_model(self) -> str:
+        """As the provider that answers names it, like every answered call: the
+        connected provider's own prefix comes off. A route that never reached
+        the connected provider keeps the name the client sent, not one parsed
+        for a provider that was never going to answer."""
+        if self.connected is not None and self.provider is not self.connected:
+            return self.requested or self.model
+        return self.model
+
     async def refuse(self, exc: AppError, signals: dict[str, Any] | None = None) -> AppError:
         """Record a refusal that needed no scan, and tag the error with its id."""
         await pipeline.record_refusal(
@@ -510,8 +541,8 @@ class _Call:
             application=self.application,
             api_key_id=self.caller.key_id,
             is_test=self.caller.is_test,
-            provider=mock.MOCK if self.caller.is_test else self.provider,
-            model=self.model,
+            provider=mock.MOCK if self.caller.is_test else self._recorded_provider,
+            model=self._recorded_model,
             prompt_text=self.flat.text,
             started=self.started,
             # As the OpenAI-shaped error names it, so the client and the record agree.
@@ -610,7 +641,7 @@ async def _choose_provider(call: _Call) -> None:
         and call.connection is not None
         and call.connected not in (None, call.provider)
     ):
-        call.provider, call.model, call.instead = await _reroute(
+        call.provider, call.model, call.instead, call.unroutable = await _reroute(
             call.application, call.connection, call.requested, call.provider, call.model
         )
     call.flat = pipeline.flattened(payload["messages"])
@@ -640,7 +671,9 @@ async def _limits(call: _Call) -> None:
             raise await call.refuse(exc) from None
         call.held.releases.append(lambda: admission.give_back_large(caller.key_id, call.call_id))
 
-    if not _allowed(call.application, call.provider, call.model):
+    # A route that could not be resolved is refused for that reason in
+    # `_allowance`; the allowlist judges only a route the call could take.
+    if call.unroutable is None and not _allowed(call.application, call.provider, call.model):
         raise await call.refuse(ModelNotAllowed(call.requested))
     call.payload["model"] = call.model
     call.removed = strip_unsupported(call.payload, call.provider)
@@ -737,7 +770,9 @@ async def _allowance(call: _Call) -> None:
     # Test keys never reach a real provider, whatever is configured, and the
     # demo model needs no key. Anything else needs this provider connected.
     if not call.caller.is_test and call.connected is not call.provider:
-        raise await call.refuse(NoProviderConfigured(call.provider.id, instead=call.instead))
+        raise await call.refuse(
+            call.unroutable or NoProviderConfigured(call.provider.id, instead=call.instead)
+        )
 
 
 async def _reserve(call: _Call) -> None:

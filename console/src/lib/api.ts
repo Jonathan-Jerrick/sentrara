@@ -910,6 +910,8 @@ export const REFUSAL_LABEL: Record<string, string> = {
   budget_exhausted: 'Application budget spent',
   model_not_allowed: 'Model not enabled',
   no_provider_configured: 'No provider key',
+  provider_key_refused: 'Provider key refused',
+  upstream_unavailable: 'Provider unreachable',
   customer_required: 'No customer id',
   idempotency_key_reused: 'Retry key reused',
   repeated_abuse: 'Repeated abuse',

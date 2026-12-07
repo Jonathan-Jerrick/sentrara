@@ -3,13 +3,14 @@ runs once on an empty production database."""
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 
 from app import ops, seed
 from app.core.config import get_settings
@@ -134,9 +135,19 @@ def test_outside_development_the_seed_checks_and_seeds_in_one_event_loop(
 
     monkeypatch.setattr(get_settings(), "env", "production")
     monkeypatch.setattr(seed, "demo", queries)
+
+    async def emptied() -> None:
+        async with session_scope() as db:
+            await db.execute(text("TRUNCATE identity.organizations CASCADE"))
+        await dispose()
+
     engine.cache_clear()
     sessionmaker.cache_clear()
     try:
+        # Its own event loop, like the seed's; the engine is fresh again after.
+        asyncio.run(emptied())
+        engine.cache_clear()
+        sessionmaker.cache_clear()
         assert seed.main(["seed", "demo", "--empty-database"]) == 0
     finally:
         engine.cache_clear()

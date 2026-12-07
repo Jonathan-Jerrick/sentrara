@@ -2,12 +2,14 @@
 # branches' pushes (a pull request already runs them). Every run: lint, types,
 # the tests that need no database, and the console. Pull requests and v* tags
 # add the integration suite with the detector eval and the coverage gate, the
-# fresh install, and the whole stack with every check, e2e, the scan and the
-# red team. No repository secrets: throwaway keys
-# and passwords are made in each job, and the stack answers from the Demo model
-# and test keys, never a real provider. Demo Lender runs from the image named by
-# the repository variable LENDER_IMAGE (its published image, pinned by digest).
-# v* tags then publish the images to ECR and the release's manifest (publish).
+# fresh install, the first production install (prod-install), and the whole
+# stack with every check, e2e, the scan and the red team. Throwaway keys and
+# passwords are made in each job, and the stack answers from the Demo model and
+# test keys, never a real provider. Demo Lender runs from the image named by the
+# repository variable LENDER_IMAGE (its published image, pinned by digest).
+# v* tags then publish the images to ECR and the release's manifest (publish),
+# the only job with secrets: the push role and registry, kept out of the
+# public log.
 
 name: ci
 
@@ -366,17 +368,136 @@ jobs:
   # Demo Lender's attached to the GitHub release as release-manifest.json, which
   # is all the server's deploy reads. Keyless: GitHub's OIDC token is exchanged
   # for the push-only role, which trusts only main and v* tags of this repository.
+  prod-install:
+    # The first install on a fresh server, as deploy does it, in production
+    # mode: the release unpacked from its config image, make-env.sh, and
+    # install.sh, which deploy.sh runs once the images are pulled. Only the ECR
+    # login and pull are left out (the images are built here, as publish builds
+    # them). Then a second install over it, and a database with organisations
+    # but no lender key, which must stop.
+    needs: models
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: infra/models
+          key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
+          fail-on-cache-miss: true
+      - name: Demo Lender's image
+        run: docker image inspect "$LENDER_IMAGE" >/dev/null 2>&1 || docker pull "$LENDER_IMAGE"
+      - name: Build the release's images, as publish does
+        run: |
+          docker buildx build --load --file infra/Dockerfile --tag prod-install/gateway:ci .
+          docker buildx build --load --file infra/Dockerfile.web --tag prod-install/web:ci .
+          docker buildx build --load --file infra/aws/Dockerfile.config --tag prod-install/config:ci .
+      - name: A server root, and its environment from make-env.sh
+        run: |
+          root=$RUNNER_TEMP/sentrara
+          {
+            echo "SENTRARA_ROOT=$root"
+            echo "SEED_LOGINS=$RUNNER_TEMP/logins.txt"
+          } >> "$GITHUB_ENV"
+          install -d -m 700 "$root" "$root/bin" "$root/releases"
+          # Plain addresses: CI never asks Let's Encrypt for the real hostnames,
+          # whose failed attempts would count against the server's certificates.
+          printf 'SITE_ADDRESS=:80\nLENDER_SITE_ADDRESS=:8090\n' > "$root/.env"
+          ENV_FILE=$root/.env bash infra/aws/server/make-env.sh
+          grep -E '^[A-Z_]*(KEY|PASSWORD|SECRET)=' "$root/.env" | cut -d= -f2- | sed 's/^/::add-mask::/'
+          grep -qx 'ENV=production' "$root/.env"
+          cat > "$RUNNER_TEMP/helpers.sh" << 'EOF'
+          # A release unpacked from its config image, as server.sh does it.
+          unpack() {
+            local dir=$SENTRARA_ROOT/releases/$1 cid
+            mkdir -p "$dir"
+            cid=$(docker create prod-install/config:ci none)
+            docker cp "$cid:/release/." "$dir"
+            docker rm "$cid" > /dev/null
+            install -m 700 "$dir"/server/*.sh "$SENTRARA_ROOT/bin/"
+          }
+          installs() {
+            "$SENTRARA_ROOT/bin/install.sh" "$1" prod-install/gateway:ci prod-install/web:ci "$LENDER_IMAGE"
+          }
+          sql() {
+            "$SENTRARA_ROOT/bin/compose.sh" exec -T postgres \
+              sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc '$1'"
+          }
+          counts() {
+            echo "$(sql 'SELECT count(*) FROM identity.organizations')" \
+              "$(sql 'SELECT count(*) FROM identity.members')" \
+              "$(sql 'SELECT count(*) FROM ledger.call_records')"
+          }
+          health() { "$SENTRARA_ROOT/bin/compose.sh" ps --format '{{.Service}} {{.Health}}'; }
+          EOF
+      - name: First install
+        run: |
+          . "$RUNNER_TEMP/helpers.sh"
+          unpack v0.0.1-ci
+          installs v0.0.1-ci | tee "$RUNNER_TEMP/first.txt"
+          grep -qx 'seeding the demo organisation' "$RUNNER_TEMP/first.txt"
+          test "$(grep -cE '^LENDER_SENTRARA_(SMALL_)?KEY=.' "$SEED_LOGINS")" = 2
+          test "$(stat -c %a "$SEED_LOGINS")" = 600
+          health | tee "$RUNNER_TEMP/health.txt"
+          grep -qx 'gateway healthy' "$RUNNER_TEMP/health.txt"
+          grep -qx 'lender-api healthy' "$RUNNER_TEMP/health.txt"
+          curl -fsS -o /dev/null http://127.0.0.1/ready
+          # Demo Lender's site, through Caddy; production publishes only 80 and 443.
+          "$SENTRARA_ROOT/bin/compose.sh" exec -T web wget -q -O /dev/null http://127.0.0.1:8090/
+      - name: A second install, over the first
+        run: |
+          . "$RUNNER_TEMP/helpers.sh"
+          before=$(counts)
+          cp "$SEED_LOGINS" "$RUNNER_TEMP/logins-first.txt"
+          unpack v0.0.2-ci
+          installs v0.0.2-ci | tee "$RUNNER_TEMP/second.txt"
+          if grep -q seeding "$RUNNER_TEMP/second.txt"; then echo "seeded twice"; exit 1; fi
+          cmp -s "$SEED_LOGINS" "$RUNNER_TEMP/logins-first.txt"
+          test "$(counts)" = "$before"
+          test "$(basename "$(readlink -e "$SENTRARA_ROOT/current")")" = v0.0.2-ci
+          test "$(basename "$(readlink -e "$SENTRARA_ROOT/previous")")" = v0.0.1-ci
+          health | grep -qx 'lender-api healthy'
+          echo "organisations, members, call records: $before, unchanged"
+      - name: Organisations but no lender key, which must stop
+        run: |
+          . "$RUNNER_TEMP/helpers.sh"
+          sed -i '/^LENDER_SENTRARA_/d' "$SENTRARA_ROOT/.env"
+          if installs v0.0.2-ci > "$RUNNER_TEMP/refused.txt" 2>&1; then
+            echo "installed over a database without its lender key"; exit 1
+          fi
+          cat "$RUNNER_TEMP/refused.txt"
+          grep -q 'no LENDER_SENTRARA_KEY in .*, but the database is not empty' "$RUNNER_TEMP/refused.txt"
+          if grep -q seeding "$RUNNER_TEMP/refused.txt"; then echo "seeded over data"; exit 1; fi
+      - name: Logs
+        if: failure()
+        run: |
+          "$SENTRARA_ROOT/bin/compose.sh" ps -a || true
+          "$SENTRARA_ROOT/bin/compose.sh" logs --no-color --tail 80 || true
+      - name: Down
+        if: always()
+        run: |
+          RELEASE=$(readlink -e "$SENTRARA_ROOT/current" || echo "$SENTRARA_ROOT/releases/v0.0.1-ci") \
+            "$SENTRARA_ROOT/bin/compose.sh" down -v || true
+
   publish:
-    needs: [python, console, integration, fresh-install, stack]
+    needs: [python, console, integration, fresh-install, prod-install, stack]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: write
       id-token: write
+    # The repository is public, and so are its logs: the account ID comes from
+    # secrets, which GitHub masks from the first line, and the bare ID is masked
+    # too before anything can print it.
     env:
-      ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+      ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
     steps:
+      - name: Mask the account
+        run: echo "::add-mask::${ECR_REGISTRY%%.*}"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -387,8 +508,9 @@ jobs:
           fail-on-cache-miss: true
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
       - name: Build and push to ECR
         run: |
           aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
@@ -401,7 +523,8 @@ jobs:
           docker logout "$ECR_REGISTRY"
       - name: Release manifest
         run: |
-          digest() { echo "$ECR_REGISTRY/sentrara/$1@$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/$1.json")"; }
+          # By repository and digest only: the registry is the deploying account's.
+          digest() { echo "sentrara/$1@$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/$1.json")"; }
           jq -n --arg tag "$GITHUB_REF_NAME" --arg commit "$GITHUB_SHA" \
             --arg gateway "$(digest gateway)" --arg web "$(digest web)" --arg config "$(digest config)" \
             --arg lender "$LENDER_IMAGE" \

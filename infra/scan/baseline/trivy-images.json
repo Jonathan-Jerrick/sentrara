@@ -1,8 +1,125 @@
 {
   "accepted": [
     {
-      "id": "sentrara-web|CVE-2026-78661|golang.org/x/net",
-      "reason": "In x/net's HTML parser, compiled into Caddy 2.11.9 (the newest release). This Caddy only serves files and proxies; it parses no HTML. Drop when Dependabot brings a Caddy image built with x/net 0.62."
+      "id": "sentrara-demo-lender|CVE-2025-69720",
+      "packages": "libncursesw6, libtinfo6, ncurses-base, ncurses-bin 6.5+20250216-2",
+      "reason": "ncurses: buffer overflow in the infocmp command-line tool, which nothing here runs. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-119373",
+      "packages": "libsqlite3-0",
+      "reason": "SQLite FTS5 overflow. Neither application uses SQLite (no import of sqlite3); the library is in the image only as part of Python. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-119374",
+      "packages": "libsqlite3-0",
+      "reason": "SQLite FTS5 corrupted-index overflow. Neither application uses SQLite; the library is in the image only as part of Python. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-119379",
+      "packages": "libsqlite3-0",
+      "reason": "SQLite session-extension changeset overflow. Neither application uses SQLite; the library is in the image only as part of Python. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-16742",
+      "packages": "libsystemd0, libudev1",
+      "reason": "systemd-homed privilege escalation for a logged-in homed user. No systemd and no logins run in the container; these are only libraries. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-54369",
+      "packages": "libacl1",
+      "reason": "acl: local symlink traversal in libacl's path functions, for privilege escalation by a local user. Nothing here sets ACLs, and there is no local user to escalate from. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-76642",
+      "packages": "bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux 2.41.5-0+deb13u1",
+      "reason": "util-linux: a failed mount helper still runs privileged post-hooks. Needs a local user running mount, nsenter or another SUID tool; the container runs as a numeric non-root user with every capability dropped and no-new-privileges, so SUID gives nothing, and nothing in it calls these tools. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-78408",
+      "packages": "bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux 2.41.5-0+deb13u1",
+      "reason": "util-linux: nsenter --join-cgroup leaks a root cgroup descriptor. Needs a local user running mount, nsenter or another SUID tool; the container runs as a numeric non-root user with every capability dropped and no-new-privileges, so SUID gives nothing, and nothing in it calls these tools. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-78409",
+      "packages": "bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux 2.41.5-0+deb13u1",
+      "reason": "util-linux: X-mount.subdir can escape through symlinks. Needs a local user running mount, nsenter or another SUID tool; the container runs as a numeric non-root user with every capability dropped and no-new-privileges, so SUID gives nothing, and nothing in it calls these tools. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-78410",
+      "packages": "bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux 2.41.5-0+deb13u1",
+      "reason": "util-linux: restricted bind mounts do not pin their source. Needs a local user running mount, nsenter or another SUID tool; the container runs as a numeric non-root user with every capability dropped and no-new-privileges, so SUID gives nothing, and nothing in it calls these tools. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-demo-lender|CVE-2026-9538",
+      "packages": "perl-base",
+      "reason": "Perl's Archive::Tar memory exhaustion on a crafted tar. Nothing here runs Perl or reads tar files; Debian has deferred the fix. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2025-69720",
+      "packages": "libncursesw6, libtinfo6, ncurses-base, ncurses-bin 6.5+20250216-2",
+      "reason": "ncurses: buffer overflow in the infocmp command-line tool, which nothing here runs. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-119373",
+      "packages": "libsqlite3-0",
+      "reason": "SQLite FTS5 overflow. Neither application uses SQLite (no import of sqlite3); the library is in the image only as part of Python. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-119374",
+      "packages": "libsqlite3-0",
+      "reason": "SQLite FTS5 corrupted-index overflow. Neither application uses SQLite; the library is in the image only as part of Python. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-119379",
+      "packages": "libsqlite3-0",
+      "reason": "SQLite session-extension changeset overflow. Neither application uses SQLite; the library is in the image only as part of Python. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-16742",
+      "packages": "libsystemd0, libudev1",
+      "reason": "systemd-homed privilege escalation for a logged-in homed user. No systemd and no logins run in the container; these are only libraries. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-54369",
+      "packages": "libacl1",
+      "reason": "acl: local symlink traversal in libacl's path functions, for privilege escalation by a local user. Nothing here sets ACLs, and there is no local user to escalate from. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-76642",
+      "packages": "bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux 2.41.5-0+deb13u1",
+      "reason": "util-linux: a failed mount helper still runs privileged post-hooks. Needs a local user running mount, nsenter or another SUID tool; the container runs as a numeric non-root user with every capability dropped and no-new-privileges, so SUID gives nothing, and nothing in it calls these tools. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-78408",
+      "packages": "bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux 2.41.5-0+deb13u1",
+      "reason": "util-linux: nsenter --join-cgroup leaks a root cgroup descriptor. Needs a local user running mount, nsenter or another SUID tool; the container runs as a numeric non-root user with every capability dropped and no-new-privileges, so SUID gives nothing, and nothing in it calls these tools. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-78409",
+      "packages": "bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux 2.41.5-0+deb13u1",
+      "reason": "util-linux: X-mount.subdir can escape through symlinks. Needs a local user running mount, nsenter or another SUID tool; the container runs as a numeric non-root user with every capability dropped and no-new-privileges, so SUID gives nothing, and nothing in it calls these tools. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-78410",
+      "packages": "bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux 2.41.5-0+deb13u1",
+      "reason": "util-linux: restricted bind mounts do not pin their source. Needs a local user running mount, nsenter or another SUID tool; the container runs as a numeric non-root user with every capability dropped and no-new-privileges, so SUID gives nothing, and nothing in it calls these tools. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-gateway|CVE-2026-9538",
+      "packages": "perl-base",
+      "reason": "Perl's Archive::Tar memory exhaustion on a crafted tar. Nothing here runs Perl or reads tar files; Debian has deferred the fix. No fix released in Debian 13; drop when the python:3.12-slim base or a Debian update brings one."
+    },
+    {
+      "id": "sentrara-web|CVE-2026-116587",
+      "packages": "github.com/go-jose/go-jose/v3 (inside Caddy)",
+      "reason": "go-jose: denial of service from crafted RSA parameters in a JWK. Caddy uses go-jose only to talk to Let's Encrypt over ACME; no JWT or auth module is configured, so no visitor can hand it a JWK. No fix released; drop when the Caddy image moves to go-jose 4.1.6."
+    },
+    {
+      "id": "sentrara-web|CVE-2026-78661",
+      "packages": "golang.org/x/net (inside Caddy 2.11.9)",
+      "upstream": "caddy:2-alpine",
+      "reason": "In x/net's HTML parser, compiled into Caddy 2.11.9 (the newest release). This Caddy only serves files and proxies; it parses no HTML. Fixed in x/net 0.62, which no Caddy release has yet; drop when Dependabot brings a Caddy image built with it."
     }
   ]
 }

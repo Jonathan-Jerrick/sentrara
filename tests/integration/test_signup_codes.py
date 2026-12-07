@@ -3,19 +3,20 @@ runs once on an empty production database."""
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, text, update
 
 from app import ops, seed
 from app.core.config import get_settings
 from app.db import grants
 from app.db.models import SignupCode
-from app.db.session import session_scope
+from app.db.session import dispose, engine, session_scope, sessionmaker
 from tests.integration.conftest import PASSWORD, ROLE, requires_db
 
 pytestmark = requires_db
@@ -118,6 +119,39 @@ async def test_minting_clears_spent_and_expired_codes(clean_db: None) -> None:
     async with session_scope() as db:
         left = (await db.execute(SignupCode.__table__.select())).all()
     assert len(left) == 1
+
+
+@requires_db
+def test_outside_development_the_seed_checks_and_seeds_in_one_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The emptiness check and the seed share one engine; asyncpg refuses a
+    # connection opened in one event loop and used in another.
+    async def queries() -> dict[str, str]:
+        async with session_scope() as db:
+            await db.execute(select(1))
+        await dispose()
+        return {"LENDER_SENTRARA_KEY": "k", "CHECK_PRIVACY": "p", "CHECK_SECURITY": "s"}
+
+    monkeypatch.setattr(get_settings(), "env", "production")
+    monkeypatch.setattr(seed, "demo", queries)
+
+    async def emptied() -> None:
+        async with session_scope() as db:
+            await db.execute(text("TRUNCATE identity.organizations CASCADE"))
+        await dispose()
+
+    engine.cache_clear()
+    sessionmaker.cache_clear()
+    try:
+        # Its own event loop, like the seed's; the engine is fresh again after.
+        asyncio.run(emptied())
+        engine.cache_clear()
+        sessionmaker.cache_clear()
+        assert seed.main(["seed", "demo", "--empty-database"]) == 0
+    finally:
+        engine.cache_clear()
+        sessionmaker.cache_clear()
 
 
 def test_outside_development_the_seed_runs_only_on_an_empty_database_when_asked(

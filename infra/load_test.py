@@ -135,7 +135,8 @@ KEYS_PER_CALLER = 10
 def writer(web: httpx.AsyncClient) -> Any:
     async def write(method: str, path: str, **kwargs: Any) -> httpx.Response:
         await web.get("/api/v1/auth/me")
-        token = web.cookies.get(csrf.COOKIE) or ""
+        # Outside development the cookie is host-only, with the __Host- prefix.
+        token = web.cookies.get(f"__Host-{csrf.COOKIE}") or web.cookies.get(csrf.COOKIE) or ""
         response = await web.request(method, path, headers={csrf.HEADER: token}, **kwargs)
         response.raise_for_status()
         return response

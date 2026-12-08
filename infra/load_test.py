@@ -15,6 +15,10 @@ statuses, any 5xx, and whether the gateway restarted.
 
     docker compose -f docker-compose.yml -f infra/compose.dev.yml -f infra/compose.load.yml up -d
     PYTHONPATH=. python infra/load_test.py --seconds 90
+
+Against the server: `--base https://sentrara.duckdns.org --remote` with
+`SIGNUP_CODE` set to a code minted there; memory, restarts and the gateway's
+log are not this machine's to read, so the report leaves them out.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import random
 import secrets
 import subprocess
@@ -146,6 +151,8 @@ async def enrol(write: Any) -> None:
 async def organisation(
     base: str, callers: int, policy: bool = True
 ) -> tuple[httpx.AsyncClient, str, list[str]]:
+    # Outside development, signing up needs a code minted on the server.
+    code = os.environ.get("SIGNUP_CODE", "")
     web = httpx.AsyncClient(base_url=base, timeout=60)
     write = writer(web)
     await write(
@@ -155,6 +162,7 @@ async def organisation(
             "organization_name": f"Load test {uuid.uuid4().hex[:6]}",
             "username": f"load-{uuid.uuid4().hex[:8]}",
             "password": secrets.token_urlsafe(18),
+            **({"signup_secret": code} if code else {}),
         },
     )
     await enrol(write)
@@ -365,7 +373,7 @@ class _Load:
                     history.append({"role": "assistant", "content": reply})
 
     async def sampler(self) -> None:
-        while time.monotonic() < self.stop + 5:
+        while not self.args.remote and time.monotonic() < self.stop + 5:
             # `docker stats` takes about two seconds; on this loop it would
             # stall every request in flight and be counted as their latency.
             for name, value in (await asyncio.to_thread(memory)).items():
@@ -415,6 +423,7 @@ async def main() -> None:
     )
     parser.add_argument("--gaps", default="90,300,600", help="idle: seconds of quiet")
     parser.add_argument("--repeats", type=int, default=2, help="idle: probes per gap")
+    parser.add_argument("--remote", action="store_true", help="the stack is not on this machine")
     parser.add_argument(
         "--no-policy",
         action="store_true",
@@ -435,10 +444,11 @@ async def main() -> None:
         if args.workload == "large"
         else ""
     )
-    restarted_before = await asyncio.to_thread(restarts)
+    local = not args.remote
+    restarted_before = await asyncio.to_thread(restarts) if local else 0
     attacks: list[tuple[int, int, float]] = []
     since = datetime.now(UTC).isoformat()
-    idle = await asyncio.to_thread(memory)
+    idle = await asyncio.to_thread(memory) if local else {}
     peak = dict(idle)
     results: list[tuple[str, int, float]] = []
     stop = time.monotonic() + args.seconds
@@ -449,7 +459,7 @@ async def main() -> None:
     await asyncio.gather(load.sampler(), *extra, *(run(i) for i in range(args.callers)))
     await asyncio.sleep(3)  # the worker writes the last records
 
-    log = gateway_log(since)
+    log = gateway_log(since) if local else ""
     services = ("gateway", "worker", "postgres", "redis", "web")
     labels = ("first", "later") if args.workload == "conversation" else ("short", "long")
     answered = sum(1 for _, c, _ in results if c in (200, 403))
@@ -479,14 +489,18 @@ async def main() -> None:
         },
         "partially_checked": partial,
         "partially_checked_share": round(sum(partial.values()) / answered, 3) if answered else 0,
-        "breaker": {
+        "breaker": None
+        if args.remote
+        else {
             "opened": log.count("recording breaker opened"),
             "late_hand_offs": log.count("did not accept it in time"),
             # Past the 50 ms objective, confirmed by Redis, and served.
             "over_objective_served": log.count("over its objective"),
             "refused_unrecorded": log.count("recording unavailable, call refused"),
         },
-        "memory_mib": {
+        "memory_mib": None
+        if args.remote
+        else {
             "idle": {s: round(idle.get(s, 0.0)) for s in services},
             "peak": {s: round(peak.get(s, 0.0)) for s in services},
             "peak_total": round(sum(peak.get(s, 0.0) for s in services)),
@@ -507,7 +521,9 @@ async def main() -> None:
         report["errors_5xx_or_dropped"] = sum(1 for _, c, _ in results if c >= 500 or c == 0) + sum(
             1 for _, c, _ in attacks if c >= 500 or c == 0
         )
-        report["gateway_restarted"] = (await asyncio.to_thread(restarts)) - restarted_before
+        report["gateway_restarted"] = (
+            (await asyncio.to_thread(restarts)) - restarted_before if local else None
+        )
         report["health_after"] = (await web.get("/health")).status_code
     await web.aclose()
     print(json.dumps(report, indent=1))

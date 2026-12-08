@@ -403,9 +403,10 @@ jobs:
             echo "SEED_LOGINS=$RUNNER_TEMP/logins.txt"
           } >> "$GITHUB_ENV"
           install -d -m 700 "$root" "$root/bin" "$root/releases"
-          # Plain addresses: CI never asks Let's Encrypt for the real hostnames,
-          # whose failed attempts would count against the server's certificates.
-          printf 'SITE_ADDRESS=:80\nLENDER_SITE_ADDRESS=:8090\n' > "$root/.env"
+          # Hostnames, as on the server (https, and plain http redirected to
+          # it), but under .localhost: Caddy signs those itself, so CI never asks
+          # Let's Encrypt for the real ones and spends the server's rate limit.
+          printf 'SITE_ADDRESS=sentrara.localhost\nLENDER_SITE_ADDRESS=sentrarademo.localhost\n' > "$root/.env"
           ENV_FILE=$root/.env bash infra/aws/server/make-env.sh
           grep -E '^[A-Z_]*(KEY|PASSWORD|SECRET)=' "$root/.env" | cut -d= -f2- | sed 's/^/::add-mask::/'
           grep -qx 'ENV=production' "$root/.env"
@@ -444,9 +445,10 @@ jobs:
           health | tee "$RUNNER_TEMP/health.txt"
           grep -qx 'gateway healthy' "$RUNNER_TEMP/health.txt"
           grep -qx 'lender-api healthy' "$RUNNER_TEMP/health.txt"
-          curl -fsS -o /dev/null http://127.0.0.1/ready
-          # Demo Lender's site, through Caddy; production publishes only 80 and 443.
-          "$SENTRARA_ROOT/bin/compose.sh" exec -T web wget -q -O /dev/null http://127.0.0.1:8090/
+          grep -qx 'web healthy' "$RUNNER_TEMP/health.txt"
+          site() { curl -kfsS -o /dev/null --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+          site sentrara.localhost /ready
+          site sentrarademo.localhost /
       - name: A second install, over the first
         run: |
           . "$RUNNER_TEMP/helpers.sh"

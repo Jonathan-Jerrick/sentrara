@@ -78,6 +78,15 @@
 	}
 }
 
+# The image's healthcheck: plain http on loopback, whatever the site addresses.
+# Given a hostname, automatic HTTPS answers any other plain-http request with a
+# redirect to https, and 127.0.0.1 has no certificate. Not logged, so it never
+# counts as a visitor.
+http://:2080 {
+	bind 127.0.0.1
+	respond /health 200
+}
+
 # Demo Lender: its own site, `:8090` on a laptop and its own hostname in
 # production. Its backend serves the site and its API and sets their headers; it
 # never reaches Sentrara's console or API from the browser.

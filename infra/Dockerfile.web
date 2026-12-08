@@ -42,4 +42,4 @@ USER 10002:10002
 EXPOSE 80 443
 
 HEALTHCHECK --interval=15s --timeout=4s --start-period=10s --retries=5 \
-    CMD ["wget", "-q", "--spider", "http://127.0.0.1/health"]
+    CMD ["wget", "-q", "--spider", "http://127.0.0.1:2080/health"]

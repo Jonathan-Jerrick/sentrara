@@ -54,3 +54,9 @@ def test_recording_keeps_existing_entries_whole(
     written = json.loads((tmp_path / "trivy-images.json").read_text())["accepted"]
     assert entry in written
     assert scan.upstream_fixes("trivy-images") == CADDY
+
+
+def test_a_zap_target_is_keyed_by_its_port_locally_and_its_hostname_live() -> None:
+    assert scan.site_key("http://host.docker.internal:8080") == "8080"
+    assert scan.site_key("https://sentrara.duckdns.org") == "sentrara.duckdns.org"
+    assert scan.site_key("https://sentrarademo.duckdns.org/") == "sentrarademo.duckdns.org"

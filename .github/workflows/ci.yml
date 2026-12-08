@@ -449,6 +449,10 @@ jobs:
           site() { curl -kfsS -o /dev/null --resolve "$1:443:127.0.0.1" "https://$1$2"; }
           site sentrara.localhost /ready
           site sentrarademo.localhost /
+          # One Strict-Transport-Security header on each site, not Caddy's and a backend's.
+          hsts() { curl -ksSI --resolve "$1:443:127.0.0.1" "https://$1/" | grep -ci '^strict-transport-security:'; }
+          test "$(hsts sentrara.localhost)" = 1
+          test "$(hsts sentrarademo.localhost)" = 1
       - name: A second install, over the first
         run: |
           . "$RUNNER_TEMP/helpers.sh"

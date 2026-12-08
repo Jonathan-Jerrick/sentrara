@@ -9,11 +9,27 @@
       "reason": "The React frontends set element styles inline (the allowance bar's width, for one); scripts stay 'self' only. Removing it would need a CSP change."
     },
     {
+      "id": "10055|sentrara.duckdns.org",
+      "reason": "The React frontends set element styles inline (the allowance bar's width, for one); scripts stay 'self' only. Removing it would need a CSP change."
+    },
+    {
+      "id": "10055|sentrarademo.duckdns.org",
+      "reason": "The React frontends set element styles inline (the allowance bar's width, for one); scripts stay 'self' only. Removing it would need a CSP change."
+    },
+    {
       "id": "90004|8080",
       "reason": "Cross-origin isolation headers. Neither site embeds or is embedded by anything cross-origin, and frame-ancestors 'none' already refuses framing."
     },
     {
       "id": "90004|8090",
+      "reason": "Cross-origin isolation headers. Neither site embeds or is embedded by anything cross-origin, and frame-ancestors 'none' already refuses framing."
+    },
+    {
+      "id": "90004|sentrara.duckdns.org",
+      "reason": "Cross-origin isolation headers. Neither site embeds or is embedded by anything cross-origin, and frame-ancestors 'none' already refuses framing."
+    },
+    {
+      "id": "90004|sentrarademo.duckdns.org",
       "reason": "Cross-origin isolation headers. Neither site embeds or is embedded by anything cross-origin, and frame-ancestors 'none' already refuses framing."
     }
   ]

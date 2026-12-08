@@ -100,8 +100,11 @@ http://:2080 {
 		-Server
 		-Via
 	}
+	# Set after the backend answers (`>`), replacing its own: two
+	# Strict-Transport-Security headers break the spec, and browsers keep only
+	# the first.
 	@https protocol https
-	header @https Strict-Transport-Security "max-age=31536000"
+	header @https >Strict-Transport-Security "max-age=31536000"
 
 	reverse_proxy lender-api:8000 {
 		# Answers stream as server-sent events.

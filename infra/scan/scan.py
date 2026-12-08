@@ -30,6 +30,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 BASELINES = HERE / "baseline"
@@ -449,6 +450,13 @@ def zizmor(root: Path) -> list[Finding]:
     return found
 
 
+def site_key(target: str) -> str:
+    """A ZAP target in a fingerprint: its port locally (8080, 8090), its
+    hostname on the live server, where both sites are on 443."""
+    url = urlsplit(target)
+    return str(url.port) if url.port else url.hostname or target
+
+
 def zap(_root: Path, targets: list[str]) -> list[Finding]:
     """The passive baseline. Alerts the rules file ignores never appear; the
     rest are findings like any other tool's."""
@@ -473,7 +481,7 @@ def zap(_root: Path, targets: list[str]) -> list[Finding]:
                         continue
                     found.append(
                         Finding(
-                            f"{alert['pluginid']}|{target.rsplit(':', 1)[-1]}",
+                            f"{alert['pluginid']}|{site_key(target)}",
                             f"{target} {alert['pluginid']} {alert['alert']} (risk {alert['riskcode']})",
                         )
                     )

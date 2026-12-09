@@ -4,6 +4,7 @@
 #   infra/aws/server.sh start | stop | status | url | logs [service]
 #   infra/aws/server.sh deploy <tag>   a GitHub release's images, then the checks
 #   infra/aws/server.sh check          the checks against the live hostnames
+#   infra/aws/server.sh backup-check   a fresh backup, restored here from S3
 #
 # Everything on the server happens through Session Manager: no SSH, no keys.
 # The checks need SENTRARA_LOGINS, the seed's logins file copied off the server
@@ -136,6 +137,62 @@ check() {
   echo "every check passed"
 }
 
+backup_bucket() {
+  local name
+  name=$(aws s3api list-buckets --prefix sentrara-backups- --bucket-region "$AWS_REGION" \
+    --query 'Buckets[].Name' --output text)
+  [[ $name =~ ^sentrara-backups-[a-z0-9-]+$ ]] || die "expected one sentrara-backups- bucket, found: ${name:-none}"
+  echo "$name"
+}
+
+# Row counts that a restore must reproduce, and the ledger's head.
+COUNTS="SELECT concat_ws(' ', (SELECT count(*) FROM identity.organizations),
+  (SELECT count(*) FROM identity.members), (SELECT count(*) FROM ledger.call_records),
+  (SELECT count(*) FROM audit.events), (SELECT count(*) FROM governance.policies),
+  (SELECT row_hash FROM ledger.call_records ORDER BY organization_id, seq DESC LIMIT 1))"
+POSTGRES_IMAGE=postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+
+# A fresh backup on the server, then that copy fetched from S3 to this Mac and
+# restored into a throwaway Postgres with no network: the counts must match.
+backup_check() {
+  local id bucket key live restored work name=sentrara-restore-check
+  id=$(instance)
+  bucket=$(backup_bucket)
+  remote "$id" "systemctl start sentrara-backup.service && journalctl -u sentrara-backup.service -n 1 -o cat" \
+    || die "the backup on the server failed"
+  live=$(remote "$id" "/opt/sentrara/bin/compose.sh exec -T postgres sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tA' <<'SQL'
+$COUNTS
+SQL")
+  key=$(aws s3api list-objects-v2 --bucket "$bucket" --prefix backups/ \
+    --query 'sort_by(Contents, &LastModified)[-1].Key' --output text)
+  [[ $key =~ ^backups/sentrara-[0-9]{8}-[0-9]{6}\.sql\.gz$ ]] || die "no backup in the bucket"
+  work=$(mktemp -d)
+  # The dump holds customer data: it lives only as long as this check.
+  trap 'docker rm -f "$name" > /dev/null 2>&1; rm -rf "$work"' EXIT
+  chmod 700 "$work"
+  aws s3api get-object --bucket "$bucket" --key "$key" "$work/dump.sql.gz" > /dev/null
+  docker run -d --name "$name" --network none -e POSTGRES_PASSWORD=restore-check \
+    -e POSTGRES_USER=sentrara -e POSTGRES_DB=sentrara "$POSTGRES_IMAGE" > /dev/null
+  for _ in $(seq 30); do
+    docker exec "$name" pg_isready -q -U sentrara 2> /dev/null && break
+    sleep 1
+  done
+  # The roles the dump grants to and that own its objects, so it restores whole.
+  gunzip -c "$work/dump.sql.gz" | grep -oE '(OWNER TO|TO) [a-z_]+;' | awk '{print $NF}' \
+    | tr -d ';' | sort -u | sed 's/.*/CREATE ROLE & ;/' \
+    | docker exec -i "$name" psql -q -U sentrara -d sentrara > /dev/null
+  gunzip -c "$work/dump.sql.gz" \
+    | docker exec -i "$name" psql -q -v ON_ERROR_STOP=1 -U sentrara -d sentrara > /dev/null \
+    || die "the dump from S3 did not restore"
+  restored=$(docker exec -i "$name" psql -U sentrara -d sentrara -tA <<< "$COUNTS")
+  echo "restored $key ($(du -h "$work/dump.sql.gz" | cut -f1))"
+  if [ "$live" = "$restored" ]; then
+    echo "counts and ledger head match: organisations, members, calls, audit events, policies = ${live% *}"
+  else
+    die "the restore differs from the live database"
+  fi
+}
+
 deploy() {
   local tag=${1:-} id manifest gateway web config lender
   [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "usage: deploy <tag>"
@@ -198,7 +255,8 @@ rollback() {
 
 case ${1:-} in
   start | stop | status | url | check) "$1" ;;
+  backup-check) backup_check ;;
   logs) logs "${2:-}" ;;
   deploy) deploy "${2:-}" ;;
-  *) die "usage: server.sh start|stop|status|url|logs [service]|deploy <tag>|check" ;;
+  *) die "usage: server.sh start|stop|status|url|logs [service]|deploy <tag>|check|backup-check" ;;
 esac

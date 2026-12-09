@@ -37,5 +37,9 @@ if [ ! -f /swapfile ]; then
 fi
 swapon -a
 
+# Session Manager is the only way in: nothing listens for SSH.
+systemctl disable --now sshd.service sshd.socket 2> /dev/null || true
+systemctl mask sshd.service sshd.socket
+
 install -d -m 700 /opt/sentrara
 systemctl enable --now docker

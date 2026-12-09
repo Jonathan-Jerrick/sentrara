@@ -49,6 +49,10 @@ tag=$1 gateway=$2 web=$3 lender=$4
 release="$ROOT/releases/$tag"
 [ -f "$release/docker-compose.yml" ] || fail "$release is not an unpacked release"
 
+# Session Manager is the only way in; instances from before user-data did this.
+systemctl disable --now sshd.service sshd.socket 2> /dev/null || true
+systemctl mask sshd.service sshd.socket > /dev/null
+
 # Host scripts and units, from this release.
 install -d -m 700 "$ROOT/bin" /etc/sentrara
 install -m 700 "$release"/server/*.sh "$ROOT/bin/"
@@ -58,6 +62,8 @@ systemctl daemon-reload
 systemctl enable sentrara-duckdns.service sentrara-idle-stop.timer sentrara-backup.timer
 systemctl start sentrara-idle-stop.timer sentrara-backup.timer
 [ -s /etc/sentrara/duckdns-token ] || fail "/etc/sentrara/duckdns-token is missing"
+grep -q '^BACKUP_BUCKET=.' /etc/sentrara/backup.env 2> /dev/null \
+  || fail "/etc/sentrara/backup.env names no BACKUP_BUCKET"
 systemctl start sentrara-duckdns.service
 "$ROOT/bin/make-env.sh"
 

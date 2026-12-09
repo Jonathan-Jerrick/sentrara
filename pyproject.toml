@@ -34,7 +34,7 @@ dev = [
   "pytest==9.1.0",
   "pytest-asyncio==1.3.0",
   "ruff==0.15.4",
-  "mypy==1.19.0",
+  "mypy==2.4.1",
   # infra/browser_check.py drives Chromium against a running stack.
   "playwright==1.65.2",
   # infra/fuzz_check.py fuzzes the running API from its OpenAPI schema.

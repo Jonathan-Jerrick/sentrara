@@ -141,7 +141,7 @@ async def test_the_seed_revises_stop_prompt_injection_and_seeds_the_proposals(
                 )
             )
         ).scalar_one()
-        verified = await ledger.verify(db, organization_id, None, limit=20_000)
+        verified = await ledger.verify(db, organization_id, None)
 
     # Revisions 2 and 3 through the lifecycle: written by the Admin (the policy
     # is locked), approved by the Owner; revision 3 refuses a newest message too

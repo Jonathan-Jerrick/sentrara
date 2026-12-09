@@ -944,10 +944,13 @@ export type CheckpointRow = {
 export type ChainResult = {
   valid: boolean
   checked: number
-  records?: number
-  truncated?: boolean
-  /** Records after the last one checked, when the walk stopped at its limit. */
-  unchecked?: number
+  /** Rows read by this check. */
+  records: number
+  /** First row this check read, and the last row vouched for; null when broken. */
+  from_seq: number | null
+  head_seq: number | null
+  /** Where this check resumed: the last full walk that held, and when it ran. */
+  anchor: { through_seq: number; checked_at: string } | null
   head?: string
   seq?: number
   broken_at?: string

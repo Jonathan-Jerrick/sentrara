@@ -27,15 +27,20 @@ async def run_once() -> int:
         try:
             async with session_scope() as session:
                 key = get_settings().checkpoint_key
-                found = await ledger.verify(session, organization_id, key, limit=LIMIT)
+                # The whole chain, every hour: a click resumes where this ended,
+                # so this is the walk that vouches for the older rows.
+                found = await ledger.verify(session, organization_id, key)
+                held = bool(found.get("valid")) and bool(found.get("checkpoints_valid"))
                 session.add(
                     ChainCheck(
                         organization_id=organization_id,
                         chain="ledger",
-                        valid=bool(found.get("valid")) and bool(found.get("checkpoints_valid")),
+                        valid=held,
                         records=int(found.get("records") or 0),
                         last_signed_seq=found.get("last_signed_seq"),
                         reason=(found.get("reason") or "")[:200] or None,
+                        through_seq=found.get("head_seq") if held else None,
+                        through_hash=found.get("head") if held else None,
                     )
                 )
                 audit = await audit_chain.verify(session, organization_id, limit=LIMIT)

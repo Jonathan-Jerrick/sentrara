@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -16,6 +17,7 @@ from app.core.errors import NotFound
 from app.core.hashing import GENESIS, verify_chain
 from app.db.models import (
     CallRecord,
+    ChainCheck,
     ChainTrim,
     Checkpoint,
     Dispute,
@@ -384,81 +386,155 @@ async def verify_ledger(
     actor: Annotated[Actor, require(Permission.AUDIT_READ)],
     session: SessionDep,
     settings: SettingsDep,
-    limit: Annotated[int, Query(ge=1, le=10000)] = 5000,
 ) -> dict[str, Any]:
-    return await verify(session, actor.organization_id, settings.checkpoint_key, limit=limit)
+    anchor = await last_anchor(session, actor.organization_id)
+    return await verify(session, actor.organization_id, settings.checkpoint_key, anchor=anchor)
+
+
+# Rows read per query: the walk keeps one page in memory, whatever the length.
+PAGE = 5_000
+
+
+@dataclass(frozen=True)
+class Anchor:
+    """Where the last full walk ended while the chain held: resuming there
+    skips nothing, because that walk vouched for every row up to it."""
+
+    seq: int
+    row_hash: str
+    checked_at: datetime
+
+
+async def last_anchor(session: AsyncSession, organization_id: uuid.UUID) -> Anchor | None:
+    """The newest worker check, only if it held and recorded where it ended: a
+    broken or older-format check leaves nothing to resume from."""
+    latest = (
+        await session.execute(
+            select(ChainCheck)
+            .where(ChainCheck.organization_id == organization_id, ChainCheck.chain == "ledger")
+            .order_by(ChainCheck.checked_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if latest is None or not latest.valid or latest.through_seq is None or not latest.through_hash:
+        return None
+    return Anchor(latest.through_seq, latest.through_hash, latest.checked_at)
 
 
 async def verify(
-    session: AsyncSession, organization_id: uuid.UUID, key: str | None, *, limit: int = 5000
+    session: AsyncSession,
+    organization_id: uuid.UUID,
+    key: str | None,
+    *,
+    anchor: Anchor | None = None,
+    page: int | None = None,
 ) -> dict[str, Any]:
-    """Walk the chain, then check it against the signed checkpoints, which catch a
-    truncated tail that the chain alone cannot."""
-    rows = (
-        (
-            await session.execute(
-                select(CallRecord)
-                .where(CallRecord.organization_id == organization_id)
-                .order_by(CallRecord.seq)
-                .limit(limit)
-            )
+    """Walk every row of the chain, from the anchor if one is given and its row
+    still hashes as it did, else from the first row; then check every signed
+    checkpoint, which catches a truncated tail that the chain alone cannot."""
+    page = page or PAGE
+    org = CallRecord.organization_id == organization_id
+    after, prev = 0, GENESIS
+    if anchor is not None:
+        held = await session.scalar(
+            select(CallRecord.row_hash).where(org, CallRecord.seq == anchor.seq)
         )
-        .scalars()
-        .all()
-    )
-    payload = [{c.name: getattr(row, c.name) for c in CallRecord.__table__.columns} for row in rows]
-    # Retention drops the oldest months; the chain then starts at the recorded
-    # cut, and a missing front with no such record still reads as tampering.
-    start, first = GENESIS, rows[0].seq if rows else 1
+        if held == anchor.row_hash:
+            after, prev = anchor.seq, anchor.row_hash
+        else:
+            # The anchored row is gone or different: nothing before it can be
+            # taken on trust, so the whole chain is walked.
+            anchor = None
+
+    result: dict[str, Any] = {"valid": True}
     trim = None
-    if first > 1:
-        trim = (
-            await session.execute(
-                select(ChainTrim).where(
-                    ChainTrim.organization_id == organization_id,
-                    ChainTrim.before_seq == first,
-                    ChainTrim.prev_hash == rows[0].prev_hash,
+    read = checked = 0
+    first = last = None
+    while True:
+        rows = (
+            (
+                await session.execute(
+                    select(CallRecord)
+                    .where(org, CallRecord.seq > (last if last is not None else after))
+                    .order_by(CallRecord.seq)
+                    .limit(page)
                 )
             )
-        ).scalar_one_or_none()
-        if trim is not None:
-            start = trim.prev_hash
-    result: dict[str, Any] = verify_chain(payload, scales=SCALES, start=start)
+            .scalars()
+            .all()
+        )
+        if not rows:
+            break
+        if first is None:
+            first = rows[0].seq
+            # Retention drops the oldest months; the chain then starts at the
+            # recorded cut, and a missing front with no such record still reads
+            # as tampering.
+            if anchor is None and first > 1:
+                trim = (
+                    await session.execute(
+                        select(ChainTrim).where(
+                            ChainTrim.organization_id == organization_id,
+                            ChainTrim.before_seq == first,
+                            ChainTrim.prev_hash == rows[0].prev_hash,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if trim is not None:
+                    prev = trim.prev_hash
+        payload = [
+            {c.name: getattr(row, c.name) for c in CallRecord.__table__.columns} for row in rows
+        ]
+        part = verify_chain(payload, scales=SCALES, start=prev)
+        read += len(rows)
+        if not part["valid"]:
+            result = {**part, "checked": checked + part["checked"]}
+            break
+        checked += part["checked"]
+        prev, last = part["head"], rows[-1].seq
+        if len(rows) < page:
+            break
+    if result["valid"]:
+        result["checked"] = checked
+        result["head"] = prev
     if trim is not None:
         result["trimmed"] = {
             "before_seq": trim.before_seq,
             "at": trim.trimmed_at.isoformat(),
             "records": trim.records,
         }
-    result["records"] = len(rows)
-    # Sequence numbers are contiguous, so the head says how many records a walk
-    # stopped at its limit did not reach.
-    head = (
-        await session.scalar(
-            select(func.max(CallRecord.seq)).where(CallRecord.organization_id == organization_id)
-        )
-        if len(rows) == limit
+    result["records"] = read
+    # What this walk covered, and what an earlier full walk vouched for.
+    result["from_seq"] = first
+    # The last row vouched for, by this walk or, with nothing newer, the anchor.
+    through = last if last is not None else (anchor.seq if anchor is not None else None)
+    result["head_seq"] = through if result["valid"] else None
+    result["anchor"] = (
+        {"through_seq": anchor.seq, "checked_at": anchor.checked_at.isoformat()}
+        if anchor is not None
         else None
     )
-    result["unchecked"] = int(head - rows[-1].seq) if head is not None and rows else 0
-    # A partial walk can only vouch for the checkpoints inside it; the rest
-    # would read as missing rows, which is a truncation that did not happen.
-    result["truncated"] = result["unchecked"] > 0
-    marks_scope = [Checkpoint.organization_id == organization_id, Checkpoint.seq >= first]
-    if result["truncated"]:
-        marks_scope.append(Checkpoint.seq <= rows[-1].seq)
 
-    by_seq = {row.seq: row.row_hash for row in rows}
-    marks = (
-        (await session.execute(select(Checkpoint).where(*marks_scope).order_by(Checkpoint.seq)))
-        .scalars()
-        .all()
+    # Every checkpoint, before the anchor too: its row must still be there and
+    # hash as signed. The oldest present row bounds them, as retention may have
+    # removed older ones with their rows.
+    oldest = await session.scalar(select(func.min(CallRecord.seq)).where(org))
+    # Each checkpoint with its row's stored hash, joined rather than looked up
+    # by a list of sequences, which would outgrow the driver's bind limit.
+    found = await session.execute(
+        select(Checkpoint, CallRecord.row_hash)
+        .outerjoin(
+            CallRecord,
+            (CallRecord.organization_id == Checkpoint.organization_id)
+            & (CallRecord.seq == Checkpoint.seq),
+        )
+        .where(Checkpoint.organization_id == organization_id, Checkpoint.seq >= (oldest or 1))
+        .order_by(Checkpoint.seq)
     )
 
-    checked: list[dict[str, Any]] = []
-    for mark in marks:
-        present = by_seq.get(mark.seq)
-        checked.append(
+    checked_marks: list[dict[str, Any]] = []
+    for mark, present in found.all():
+        checked_marks.append(
             {
                 "seq": mark.seq,
                 "at": mark.at.isoformat(),
@@ -472,13 +548,14 @@ async def verify(
             }
         )
 
-    result["checkpoints"] = checked
+    result["checkpoints"] = checked_marks
     result["checkpoints_valid"] = all(
-        c["signature_valid"] and c["row_present"] and c["row_matches"] for c in checked
+        c["signature_valid"] and c["row_present"] and c["row_matches"] for c in checked_marks
     )
     # Rows after this are covered by the chain alone until the next checkpoint,
     # or by the head signature an export carries.
     result["last_signed_seq"] = max(
-        (c["seq"] for c in checked if c["signature_valid"] and c["row_matches"]), default=None
+        (c["seq"] for c in checked_marks if c["signature_valid"] and c["row_matches"]),
+        default=None,
     )
     return result

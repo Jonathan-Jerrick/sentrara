@@ -1705,7 +1705,9 @@ class Export(Base):
 
 class ChainCheck(Base):
     """The worker's periodic verification of a chain: when, whether it held, how
-    far, and the last signed sequence. The dashboard and the status page read it."""
+    far, and the last signed sequence. The dashboard and the status page read it.
+    A ledger walk that held records where it ended (`through_seq`, and that row's
+    hash), so a later check resumes there."""
 
     __tablename__ = "chain_checks"
     __table_args__ = (
@@ -1722,6 +1724,8 @@ class ChainCheck(Base):
     records: Mapped[int] = mapped_column(Integer, nullable=False)
     last_signed_seq: Mapped[int | None] = mapped_column(BigInteger)
     reason: Mapped[str | None] = mapped_column(String(200))
+    through_seq: Mapped[int | None] = mapped_column(BigInteger)
+    through_hash: Mapped[str | None] = mapped_column(String(64))
 
 
 class RecordingRefusal(Base):

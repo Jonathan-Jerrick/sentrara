@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.core import signing
-from app.db.models import AuditEvent, CallRecord
+from app.db.models import AuditEvent, CallRecord, ChainCheck
 from app.db.redis import Purpose
 from app.db.redis import client as redis_client
 from app.db.session import session_scope
@@ -26,6 +26,7 @@ from app.modules.ledger import emit, writer
 from app.modules.ledger import router as ledger_router
 from app.modules.ledger.emit import CONSUMER_GROUP, STREAM
 from app.modules.ledger.writer import append_batch
+from app.modules.status import checks as chain_checks
 from tests.integration.conftest import application, owner, requires_db
 from tests.integration.test_operations import calls
 
@@ -154,11 +155,13 @@ async def test_the_call_list_narrows_by_each_filter(
     assert (await client.get(f"{base}/{uuid.uuid4()}")).status_code == 404
 
 
-async def test_a_partial_walk_vouches_only_for_checkpoints_inside_it(
+async def test_the_walk_reads_every_record_in_pages_and_every_checkpoint(
     client: httpx.AsyncClient, clean_db: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A checkpoint every five records, so a short chain has one past the walk.
+    # Pages of three over twelve records, a checkpoint every five: nothing is
+    # left out, whatever the page size.
     monkeypatch.setattr(writer, "CHECKPOINT_EVERY", 5)
+    monkeypatch.setattr(ledger_router, "PAGE", 3)
     organization, app_id = await an_application(client)
     now = datetime.now(UTC)
     await calls(
@@ -167,14 +170,119 @@ async def test_a_partial_walk_vouches_only_for_checkpoints_inside_it(
         [(now - timedelta(seconds=60 - i), f"c{i}", "allowed") for i in range(12)],
     )
     whole = (await client.get("/api/v1/ledger/verify")).json()
-    assert whole["valid"] is True
-    assert whole["truncated"] is False
+    assert (whole["valid"], whole["checked"], whole["records"]) == (True, 12, 12)
+    assert (whole["from_seq"], whole["head_seq"], whole["anchor"]) == (1, 12, None)
     assert [c["seq"] for c in whole["checkpoints"]] == [5, 10]
-    part = (await client.get("/api/v1/ledger/verify", params={"limit": 7})).json()
-    assert part["records"] == 7
-    assert part["truncated"] is True
-    assert [c["seq"] for c in part["checkpoints"]] == [5]
-    assert part["last_signed_seq"] == 5
+    assert whole["checkpoints_valid"] is True
+    assert whole["last_signed_seq"] == 10
+    # A break on a later page is found and placed by its position in the chain.
+    async with session_scope() as db:
+        await db.execute(
+            update(CallRecord)
+            .where(CallRecord.organization_id == uuid.UUID(organization), CallRecord.seq == 8)
+            .values(tokens_in=CallRecord.tokens_in + 1)
+        )
+    broken = (await client.get("/api/v1/ledger/verify")).json()
+    assert (broken["valid"], broken["seq"], broken["checked"], broken["head_seq"]) == (
+        False,
+        8,
+        7,
+        None,
+    )
+
+
+async def test_a_check_resumes_where_the_last_full_walk_ended(
+    client: httpx.AsyncClient, clean_db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ledger_router, "PAGE", 4)
+    organization, app_id = await an_application(client)
+    org = uuid.UUID(organization)
+    now = datetime.now(UTC)
+    await calls(
+        organization,
+        app_id,
+        [(now - timedelta(seconds=90 - i), f"a{i}", "allowed") for i in range(10)],
+    )
+    await chain_checks.run_once()
+    await calls(
+        organization,
+        app_id,
+        [(now - timedelta(seconds=30 - i), f"b{i}", "allowed") for i in range(5)],
+    )
+    resumed = (await client.get("/api/v1/ledger/verify")).json()
+    assert resumed["valid"] is True
+    assert resumed["anchor"]["through_seq"] == 10
+    assert (resumed["from_seq"], resumed["head_seq"], resumed["checked"]) == (11, 15, 5)
+
+    # A newer row altered is found by the click.
+    async with session_scope() as db:
+        await db.execute(
+            update(CallRecord)
+            .where(CallRecord.organization_id == org, CallRecord.seq == 13)
+            .values(tokens_in=CallRecord.tokens_in + 1)
+        )
+    assert (await client.get("/api/v1/ledger/verify")).json()["seq"] == 13
+
+
+async def test_an_anchor_whose_row_changed_is_not_trusted(
+    client: httpx.AsyncClient, clean_db: None
+) -> None:
+    organization, app_id = await an_application(client)
+    org = uuid.UUID(organization)
+    now = datetime.now(UTC)
+    await calls(
+        organization,
+        app_id,
+        [(now - timedelta(seconds=60 - i), f"c{i}", "allowed") for i in range(6)],
+    )
+    await chain_checks.run_once()
+    async with session_scope() as db:
+        await db.execute(
+            update(CallRecord)
+            .where(CallRecord.organization_id == org, CallRecord.seq == 6)
+            .values(row_hash="f" * 64)
+        )
+    walked = (await client.get("/api/v1/ledger/verify")).json()
+    # The whole chain again, from the first record, and the rewritten row is found.
+    assert walked["anchor"] is None
+    assert (walked["valid"], walked["seq"]) == (False, 6)
+
+
+async def test_an_older_row_edited_after_a_full_walk_is_found_by_the_next_one(
+    client: httpx.AsyncClient, clean_db: None
+) -> None:
+    """A click trusts the rows the last full walk vouched for; the hourly walk
+    re-reads them all, and a click after it no longer resumes past the edit."""
+    organization, app_id = await an_application(client)
+    org = uuid.UUID(organization)
+    now = datetime.now(UTC)
+    await calls(
+        organization,
+        app_id,
+        [(now - timedelta(seconds=60 - i), f"c{i}", "allowed") for i in range(6)],
+    )
+    await chain_checks.run_once()
+    async with session_scope() as db:
+        await db.execute(
+            update(CallRecord)
+            .where(CallRecord.organization_id == org, CallRecord.seq == 2)
+            .values(tokens_in=CallRecord.tokens_in + 1)
+        )
+    clicked = (await client.get("/api/v1/ledger/verify")).json()
+    assert (clicked["valid"], clicked["anchor"]["through_seq"]) == (True, 6)
+    await chain_checks.run_once()
+    async with session_scope() as db:
+        latest = (
+            await db.execute(
+                select(ChainCheck)
+                .where(ChainCheck.organization_id == org, ChainCheck.chain == "ledger")
+                .order_by(ChainCheck.checked_at.desc())
+                .limit(1)
+            )
+        ).scalar_one()
+    assert (latest.valid, latest.through_seq, latest.through_hash) == (False, None, None)
+    after = (await client.get("/api/v1/ledger/verify")).json()
+    assert (after["anchor"], after["valid"], after["seq"]) == (None, False, 2)
 
 
 def test_a_checkpoint_signed_any_other_way_is_not_valid() -> None:

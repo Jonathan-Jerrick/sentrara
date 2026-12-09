@@ -800,7 +800,10 @@ async def _surface_headers(run: Run, a: Org, gateway: httpx.AsyncClient) -> None
         ]
         servers = [r.headers.get("server") for r in (page, api) if "server" in r.headers]
         https = run.base.startswith("https://")
-        hsts = not https or "max-age=31536000" in api.headers.get("strict-transport-security", "")
+        # Exactly one value: two (Caddy's and a backend's) arrive as two headers
+        # or one comma-joined line.
+        sent = ", ".join(api.headers.get_list("strict-transport-security"))
+        hsts = not https or sent == "max-age=31536000"
         return not missing and not servers and hsts, f"missing {missing[:3]}, server {servers}"
 
     async def cookie_flags() -> tuple[bool, str]:

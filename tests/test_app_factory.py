@@ -1,4 +1,4 @@
-"""The application factory's own paths: HSTS over https only, a 405 naming every
+"""The application factory's own paths: no HSTS of its own, a 405 naming every
 method a path serves, readiness when the database is down, and a lifespan that
 starts its background work and stops all of it."""
 
@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.db import redis as redis_module
 from app.db import session as session_module
 from app.db.redis import Purpose
-from app.main import HSTS, create_app
+from app.main import create_app
 from app.ml import runtime as ml_runtime
 from app.modules.detect import pipeline as detect
 from tests.production import KEY
@@ -30,12 +30,12 @@ def _client(scheme: str = "http") -> httpx.AsyncClient:
     )
 
 
-@pytest.mark.parametrize(("scheme", "hsts"), [("https", True), ("http", False)])
-async def test_hsts_is_sent_over_https_only(scheme: str, hsts: bool) -> None:
+@pytest.mark.parametrize("scheme", ["https", "http"])
+async def test_strict_transport_security_is_left_to_caddy(scheme: str) -> None:
     async with _client(scheme) as http:
         response = await http.get("/health")
     assert response.status_code == 200
-    assert (response.headers.get("strict-transport-security") == HSTS) is hsts
+    assert "strict-transport-security" not in response.headers
     # The rest of the protective headers go out either way.
     assert response.headers["x-frame-options"] == "DENY"
 

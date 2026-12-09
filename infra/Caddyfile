@@ -33,7 +33,8 @@
 	}
 
 	# Only on the https site: a browser ignores it over plain http, and on a
-	# laptop it would pin localhost to https for a year. No preload: leaving
+	# laptop it would pin localhost to https for a year. Caddy alone sets it,
+	# on both sites; neither backend does. No preload: leaving
 	# the preload list takes months, which is too binding for a demo host.
 	@https protocol https
 	header @https Strict-Transport-Security "max-age=31536000"
@@ -100,11 +101,8 @@ http://:2080 {
 		-Server
 		-Via
 	}
-	# Set after the backend answers (`>`), replacing its own: two
-	# Strict-Transport-Security headers break the spec, and browsers keep only
-	# the first.
 	@https protocol https
-	header @https >Strict-Transport-Security "max-age=31536000"
+	header @https Strict-Transport-Security "max-age=31536000"
 
 	reverse_proxy lender-api:8000 {
 		# Answers stream as server-sent events.

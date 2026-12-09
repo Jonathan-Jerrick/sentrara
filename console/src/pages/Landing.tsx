@@ -42,7 +42,7 @@ function ProductVisual() {
         {[
           { label: 'Calls today', value: '4,182' },
           { label: 'Spend', value: '$1.94' },
-          { label: 'Added latency', value: '4 ms' },
+          { label: 'Blocked', value: '23' },
         ].map((metric) => (
           <div key={metric.label} className="bg-panel px-4 py-3.5">
             <div className="text-[10px] font-semibold tracking-[0.1em] text-ink-3 uppercase">
@@ -173,7 +173,7 @@ export default function Landing() {
 
         <section className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3">
           {[
-            { value: 'Under 10 ms', label: 'added to a call, measured' },
+            { value: 'Every call', label: 'in a signed, hash-chained ledger' },
             { value: 'Your key', label: 'your provider, your bill' },
             { value: 'Nothing blocked', label: 'until you write a rule' },
           ].map((stat) => (

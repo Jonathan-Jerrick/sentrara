@@ -519,31 +519,21 @@ async def verify(
     # hash as signed. The oldest present row bounds them, as retention may have
     # removed older ones with their rows.
     oldest = await session.scalar(select(func.min(CallRecord.seq)).where(org))
-    marks = (
-        (
-            await session.execute(
-                select(Checkpoint)
-                .where(
-                    Checkpoint.organization_id == organization_id, Checkpoint.seq >= (oldest or 1)
-                )
-                .order_by(Checkpoint.seq)
-            )
+    # Each checkpoint with its row's stored hash, joined rather than looked up
+    # by a list of sequences, which would outgrow the driver's bind limit.
+    found = await session.execute(
+        select(Checkpoint, CallRecord.row_hash)
+        .outerjoin(
+            CallRecord,
+            (CallRecord.organization_id == Checkpoint.organization_id)
+            & (CallRecord.seq == Checkpoint.seq),
         )
-        .scalars()
-        .all()
+        .where(Checkpoint.organization_id == organization_id, Checkpoint.seq >= (oldest or 1))
+        .order_by(Checkpoint.seq)
     )
-    by_seq: dict[int, str] = {}
-    if marks:
-        found = await session.execute(
-            select(CallRecord.seq, CallRecord.row_hash).where(
-                org, CallRecord.seq.in_([m.seq for m in marks])
-            )
-        )
-        by_seq = {seq: row_hash for seq, row_hash in found.all()}
 
     checked_marks: list[dict[str, Any]] = []
-    for mark in marks:
-        present = by_seq.get(mark.seq)
+    for mark, present in found.all():
         checked_marks.append(
             {
                 "seq": mark.seq,

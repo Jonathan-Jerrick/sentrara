@@ -2,25 +2,30 @@ import { IconBan, IconCheck, IconRefresh } from '../components/Icons'
 import { Page, PageHead } from '../components/Shell'
 import { ErrorState, Loading, Panel, Spinner } from '../components/ui'
 import type { ChainResult } from '../lib/api'
-import { count, plural, shortHash } from '../lib/format'
+import { ago, count, plural, shortHash } from '../lib/format'
 import { useResource } from '../state/store'
 
 import { useShell } from './shell-context'
 
-// The server walks the chain oldest first and stops here, so a longer chain is
-// only partly checked and the page has to say so.
-const LIMIT = 5000
+// Says which records this check walked and which an earlier full walk vouched
+// for, so the page never claims more than was checked.
+function coverage(result: ChainResult): string {
+  if (!result.anchor) return `All ${plural(result.checked, 'record')} checked now.`
+  const since = result.checked
+    ? `${plural(result.checked, 'newer record')} checked now`
+    : 'no newer records since'
+  return `Records through #${count(result.anchor.through_seq)} were walked in full ${ago(result.anchor.checked_at)} and still end on the same hash; ${since}.`
+}
 
 export default function Ledger() {
   const { openMenu } = useShell()
   // One chain for the whole organisation, across all its applications.
-  const chain = useResource<ChainResult>(`/api/v1/ledger/verify?limit=${LIMIT}`)
+  const chain = useResource<ChainResult>('/api/v1/ledger/verify')
   const result = chain.data
   // The rows hash in sequence, and every signed checkpoint still matches them:
   // a chain cut short and rehashed passes the first and fails the second.
   const intact = result?.valid === true
   const valid = intact && result?.checkpoints_valid !== false
-  const partial = result?.truncated === true
 
   return (
     <>
@@ -62,23 +67,15 @@ export default function Ledger() {
                       ? 'The chain is broken'
                       : !valid
                         ? 'A checkpoint does not match the chain'
-                        : partial
-                        ? `The first ${count(result.checked)} records hold`
-                        : 'The chain holds'}
+                          : 'The chain holds'}
                   </h2>
                   <p className="mt-1 text-sm text-ink-2">
                     {!intact
                       ? result.reason
                       : !valid
                         ? 'The records hash in sequence, but a signed checkpoint no longer matches them: records were removed or rewritten after it was signed.'
-                        : `${plural(result.checked, 'record')} checked. Nothing altered. ${result.last_signed_seq ? `Signed through record ${count(result.last_signed_seq)}; later records are held by the chain until the next checkpoint, and every export signs its own last row.` : 'No checkpoint yet (one is signed every 50 records); exports sign their own last row.'}`}
+                        : `${coverage(result)} Nothing altered. ${result.last_signed_seq ? `Signed through record ${count(result.last_signed_seq)}; later records are held by the chain until the next checkpoint, and every export signs its own last row.` : 'No checkpoint yet (one is signed every 50 records); exports sign their own last row.'}`}
                   </p>
-                  {partial && (
-                    <p className="mt-2 text-sm text-warn">
-                      {plural(result.unchecked ?? 0, 'later record')} not checked: one check walks
-                      at most {count(LIMIT)}, oldest first.
-                    </p>
-                  )}
 
                   {!valid && result.broken_at && (
                     <div className="mt-4 flex flex-col gap-3">
@@ -120,7 +117,7 @@ export default function Ledger() {
                 <div className="flex flex-col gap-3">
                   <p className={`text-sm ${result.checkpoints_valid ? 'text-ok' : 'text-bad'}`}>
                     {result.checkpoints_valid
-                      ? `All ${count(result.checkpoints.length)} checkpoints${partial ? ' in the records checked' : ''} match the chain.`
+                      ? `All ${count(result.checkpoints.length)} checkpoints match the chain.`
                       : 'A checkpoint no longer matches the chain it was taken over.'}
                   </p>
                   <ul className="flex flex-wrap gap-1.5">

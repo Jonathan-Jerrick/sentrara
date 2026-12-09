@@ -267,7 +267,7 @@ async def build(session: AsyncSession, export: Export) -> exports.Built:
     verification: dict[str, Any] = {
         "checked_at": datetime.now(UTC).isoformat(),
         "public_key": signing.public_key_hex(settings.checkpoint_key),
-        "ledger": await ledger.verify(session, org, settings.checkpoint_key, limit=20_000),
+        "ledger": await ledger.verify(session, org, settings.checkpoint_key),
     }
     if export.with_audit:
         rows, proof = await exports.audit_rows(session, org, since, until)

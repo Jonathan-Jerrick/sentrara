@@ -1241,9 +1241,7 @@ async def test_every_page_in_the_privacy_officers_and_viewers_sidebar_opens(
         assert (await http.get("/api/v1/applications")).status_code == 403
 
 
-async def test_a_capped_ledger_check_says_how_many_records_it_did_not_reach(
-    client: httpx.AsyncClient, clean_db: None
-) -> None:
+async def test_a_ledger_check_reads_every_record(client: httpx.AsyncClient, clean_db: None) -> None:
     me = await sign_up_owner(client)
     app_id = await application(client)
     now = datetime.now(UTC)
@@ -1252,15 +1250,10 @@ async def test_a_capped_ledger_check_says_how_many_records_it_did_not_reach(
         app_id,
         [(now - timedelta(seconds=10 - i), f"c{i}", "allowed") for i in range(7)],
     )
-    capped = (await client.get("/api/v1/ledger/verify?limit=5")).json()
-    assert (capped["valid"], capped["records"], capped["truncated"], capped["unchecked"]) == (
-        True,
-        5,
-        True,
-        2,
-    )
-    whole = (await client.get("/api/v1/ledger/verify?limit=7")).json()
-    assert (whole["records"], whole["truncated"], whole["unchecked"]) == (7, False, 0)
+    # A limit from an older console is ignored: a check never stops short.
+    whole = (await client.get("/api/v1/ledger/verify?limit=5")).json()
+    assert (whole["valid"], whole["records"], whole["head_seq"]) == (True, 7, 7)
+    assert "truncated" not in whole
 
 
 async def test_a_claimed_delivery_is_hidden_from_other_workers_while_it_is_sent(

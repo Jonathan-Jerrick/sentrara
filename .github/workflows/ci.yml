@@ -457,8 +457,9 @@ jobs:
           }
           for answer in "sentrara.localhost /" "sentrara.localhost /status" \
             "sentrarademo.localhost /" "sentrarademo.localhost /api/session"; do
-            set -- $answer
-            test "$(hsts "$1" "$2")" = "max-age=31536000" || { echo "HSTS on $1$2: $(hsts "$1" "$2")"; exit 1; }
+            host=${answer% *} path=${answer#* }
+            sent=$(hsts "$host" "$path")
+            test "$sent" = "max-age=31536000" || { echo "HSTS on $host$path: $sent"; exit 1; }
           done
       - name: A second install, over the first
         run: |

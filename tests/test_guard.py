@@ -5,8 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from typing import Any
 
-import orjson
-
+from app.core import jsonio
 from app.modules.detect.patterns import find_spans
 from app.modules.gateway.guard import StreamGuard, WindowVerdict
 
@@ -23,7 +22,7 @@ def frame(content: str | None = None, finish: str | None = None, **delta: Any) -
         "model": "m",
         "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
     }
-    return b"data: " + orjson.dumps(chunk) + b"\n\n"
+    return b"data: " + jsonio.dumps(chunk) + b"\n\n"
 
 
 async def upstream(*pieces: str) -> AsyncGenerator[bytes, None]:
@@ -45,7 +44,7 @@ def block_aadhaar(text: str) -> WindowVerdict:
 
 async def run(guard: StreamGuard) -> tuple[str, list[dict[str, Any]], list[bytes]]:
     out = [chunk async for chunk in guard.run()]
-    chunks = [orjson.loads(c[6:]) for c in out if c.startswith(b"data: {")]
+    chunks = [jsonio.loads(c[6:]) for c in out if c.startswith(b"data: {")]
     text = "".join((c["choices"] or [{}])[0].get("delta", {}).get("content") or "" for c in chunks)
     return text, chunks, out
 
@@ -95,7 +94,7 @@ async def test_a_block_ends_the_stream_with_content_filter_and_the_message() -> 
 async def test_the_role_delta_goes_out_before_any_text_is_held() -> None:
     guard = StreamGuard(upstream("hello"), window=200, judge=redact_aadhaar)
     first = await guard.run().__anext__()
-    assert orjson.loads(first[6:])["choices"][0]["delta"] == {"role": "assistant"}
+    assert jsonio.loads(first[6:])["choices"][0]["delta"] == {"role": "assistant"}
 
 
 async def test_a_finished_sentence_goes_out_before_the_window_fills() -> None:
@@ -114,7 +113,7 @@ async def test_a_finished_sentence_goes_out_before_the_window_fills() -> None:
     stream = guard.run()
     await stream.__anext__()  # role
     second = await stream.__anext__()
-    assert orjson.loads(second[6:])["choices"][0]["delta"]["content"] == (
+    assert jsonio.loads(second[6:])["choices"][0]["delta"]["content"] == (
         "Your loan is approved today. "
     )
     assert released == []

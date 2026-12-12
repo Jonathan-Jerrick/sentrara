@@ -12,11 +12,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
-import orjson
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import outbound
+from app.core import jsonio, outbound
 from app.core.logging import get_logger
 from app.db.models import WebhookAttempt, WebhookDelivery, WebhookEndpoint, WebhookEvent
 from app.db.session import session_scope
@@ -76,7 +75,7 @@ async def claim(now: datetime) -> list[Claimed]:
                     url=endpoint.url,
                     secret=service.open_secret(endpoint),
                     event=event,
-                    body=orjson.dumps(event.payload),
+                    body=jsonio.dumps(event.payload),
                 )
             )
         # Written before the rows are let go, or the lease is never saved and a

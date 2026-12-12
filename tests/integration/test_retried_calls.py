@@ -8,10 +8,10 @@ import uuid
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 from redis.asyncio import Redis
 
+from app.core import jsonio
 from app.modules.gateway import idempotency
 from tests.integration.conftest import drain, owner, requires_db
 from tests.integration.test_redis_and_demo import demo_app, no_network
@@ -43,7 +43,7 @@ def streamed_text(response: httpx.Response) -> str:
     text: list[str] = []
     for line in response.text.splitlines():
         if line.startswith("data:") and line[5:].strip() != "[DONE]":
-            chunk: dict[str, Any] = orjson.loads(line[5:])
+            chunk: dict[str, Any] = jsonio.loads(line[5:])
             for choice in chunk.get("choices") or []:
                 text.append((choice.get("delta") or {}).get("content") or "")
     return "".join(text)

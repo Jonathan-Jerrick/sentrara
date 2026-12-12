@@ -5,8 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import orjson
-
+from app.core import jsonio
 from app.db.redis import Purpose, client
 
 STATUS = "simulator:status"
@@ -39,17 +38,17 @@ async def count(day: str, field: str) -> int:
 
 
 async def publish(status: dict[str, Any]) -> None:
-    await client(Purpose.STREAM).set(STATUS, orjson.dumps(status), ex=STATUS_TTL_S)
+    await client(Purpose.STREAM).set(STATUS, jsonio.dumps(status), ex=STATUS_TTL_S)
 
 
 async def read() -> dict[str, Any] | None:
     raw = await client(Purpose.STREAM).get(STATUS)
-    return dict(orjson.loads(raw)) if raw else None
+    return dict(jsonio.loads(raw)) if raw else None
 
 
 async def pause(by: str, at: str) -> None:
     # No expiry: a pause holds across restarts until someone resumes it.
-    await client(Purpose.STREAM).set(PAUSE, orjson.dumps({"by": by, "at": at}))
+    await client(Purpose.STREAM).set(PAUSE, jsonio.dumps({"by": by, "at": at}))
 
 
 async def resume() -> None:
@@ -58,4 +57,4 @@ async def resume() -> None:
 
 async def paused() -> dict[str, Any] | None:
     raw = await client(Purpose.STREAM).get(PAUSE)
-    return dict(orjson.loads(raw)) if raw else None
+    return dict(jsonio.loads(raw)) if raw else None

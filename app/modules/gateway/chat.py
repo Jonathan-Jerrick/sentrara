@@ -14,13 +14,13 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
-import orjson
 from cryptography.exceptions import InvalidTag
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import jsonio
 from app.core.config import Settings, get_settings
 from app.core.crypto import Vault, open_value, seal_value
 from app.core.errors import (
@@ -164,7 +164,7 @@ def _grounding(payload: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str,
             )
         document_id = _identifier(str(document.get("id") or "")[:128], "sentrara.context")
         kept.append({"id": document_id, "text": document["text"]})
-    digest = hashlib.sha256(orjson.dumps([[d["id"], d["text"]] for d in kept])).hexdigest()
+    digest = hashlib.sha256(jsonio.dumps([[d["id"], d["text"]] for d in kept])).hexdigest()
     return kept, {"count": len(kept), "ids": [d["id"] for d in kept], "sha256": digest}
 
 
@@ -286,7 +286,7 @@ async def _cached(application_id: uuid.UUID, key: str) -> dict[str, Any] | None:
             key_hex=get_settings().credential_key,
             bound_to=_binding(application_id, key),
         )
-        entry = orjson.loads(opened) if opened is not None else None
+        entry = jsonio.loads(opened) if opened is not None else None
     except (InvalidTag, ValueError):
         entry = None
     if isinstance(entry, dict) and isinstance(entry.get("body"), dict):
@@ -300,7 +300,7 @@ async def _cached(application_id: uuid.UUID, key: str) -> dict[str, Any] | None:
 async def _store(application_id: uuid.UUID, key: str, entry: dict[str, Any]) -> None:
     try:
         sealed = seal_value(
-            orjson.dumps(entry),
+            jsonio.dumps(entry),
             vault=Vault.ANSWER_CACHE,
             key_hex=get_settings().credential_key,
             bound_to=_binding(application_id, key),
@@ -611,7 +611,7 @@ async def _read(call: _Call) -> None:
     except PayloadTooLarge as exc:
         raise _tag(exc, call.call_id, "refused") from None
     try:
-        payload: dict[str, Any] = orjson.loads(call.raw)
+        payload: dict[str, Any] = jsonio.loads(call.raw)
     except Exception as exc:
         raise BadRequest("Request body is not valid JSON.") from exc
     if not isinstance(payload, dict):

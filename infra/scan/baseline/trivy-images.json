@@ -120,6 +120,12 @@
       "packages": "golang.org/x/net (inside Caddy 2.11.9)",
       "upstream": "caddy:2-alpine",
       "reason": "In x/net's HTML parser, compiled into Caddy 2.11.9 (the newest release). This Caddy only serves files and proxies; it parses no HTML. Fixed in x/net 0.62, which no Caddy release has yet; drop when Dependabot brings a Caddy image built with it."
+    },
+    {
+      "id": "sentrara-web|CVE-2026-116591",
+      "packages": "github.com/klauspost/compress (inside Caddy 2.11.9)",
+      "upstream": "caddy:2-alpine",
+      "reason": "klauspost/compress: a crafted two-block zstd frame panics the decoder. This Caddy only compresses responses (`encode zstd gzip`); it never decodes zstd from a visitor, and net/http recovers a handler panic. Fixed in compress 1.20.2, which no Caddy release has yet; drop when Dependabot brings a Caddy image built with it."
     }
   ]
 }

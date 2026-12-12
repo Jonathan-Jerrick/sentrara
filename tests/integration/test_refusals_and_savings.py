@@ -366,11 +366,11 @@ async def test_trimming_keeps_the_system_prompt_and_records_measured_savings(
     sent: list[dict[str, Any]] = []
 
     async def capture(request: httpx.Request) -> httpx.Response:
-        import orjson
+        from app.core import jsonio
 
         # The key check on connect is a bodiless GET; only the calls are kept.
         if request.method == "POST":
-            sent.append(orjson.loads(request.content))
+            sent.append(jsonio.loads(request.content))
         return await mock._answer(request)
 
     monkeypatch.setattr(
@@ -410,11 +410,11 @@ async def test_switched_off_optimisations_leave_the_request_alone(
     sent: list[dict[str, Any]] = []
 
     async def capture(request: httpx.Request) -> httpx.Response:
-        import orjson
+        from app.core import jsonio
 
         # The key check on connect is a bodiless GET; only the calls are kept.
         if request.method == "POST":
-            sent.append(orjson.loads(request.content))
+            sent.append(jsonio.loads(request.content))
         return await mock._answer(request)
 
     monkeypatch.setattr(

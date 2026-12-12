@@ -9,11 +9,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import orjson
 from cryptography.exceptions import InvalidTag
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import jsonio
 from app.core.logging import get_logger
 from app.db.models import (
     CallRecord,
@@ -104,7 +104,7 @@ async def record_samples(session: AsyncSession, samples: list[dict[str, Any]]) -
                         "call": uuid.UUID(str(sample["call_id"])),
                         "created": datetime.fromisoformat(str(sample["created_at"])),
                         "ciphertext": str(sample["ciphertext"]),
-                        "labels": orjson.dumps(sample.get("labels") or {}).decode(),
+                        "labels": jsonio.dumps(sample.get("labels") or {}).decode(),
                         "end_user": uuid.UUID(str(sample["end_user_id"])),
                         "org": uuid.UUID(str(sample["organization_id"])),
                         "app": uuid.UUID(str(sample["application_id"])),
@@ -320,7 +320,7 @@ async def build_report(session: AsyncSession, end_user: EndUser) -> dict[str, An
         )
         for sample in samples:
             try:
-                opened = orjson.loads(
+                opened = jsonio.loads(
                     keys.open_sealed(
                         data_key,
                         sample.ciphertext,
@@ -368,7 +368,7 @@ def _report_binding(request: DataRequest) -> str:
 async def seal_report(session: AsyncSession, request: DataRequest, end_user: EndUser) -> None:
     """Under the customer's data key when they have one, so erasing it takes the
     report too; otherwise under a key derived for reports alone."""
-    report = orjson.dumps(await build_report(session, end_user))
+    report = jsonio.dumps(await build_report(session, end_user))
     data_key = await keys.stored_key(session, end_user.organization_id, end_user.id)
     if data_key is not None:
         request.report_ciphertext = keys.seal(data_key, report, _report_binding(request))
@@ -400,7 +400,7 @@ async def open_report(session: AsyncSession, request: DataRequest) -> dict[str, 
     report: dict[str, Any] | None = None
     if key is not None:
         try:
-            report = orjson.loads(
+            report = jsonio.loads(
                 keys.open_sealed(key, request.report_ciphertext, _report_binding(request))
             )
         except (InvalidTag, ValueError):

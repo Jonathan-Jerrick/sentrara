@@ -19,11 +19,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-import orjson
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import outbound
+from app.core import jsonio, outbound
 from app.core.config import get_settings
 from app.core.crypto import Vault, open_value, seal_value
 from app.core.logging import get_logger
@@ -274,7 +273,7 @@ def url_hint(url: str) -> str:
 
 
 def message_body(kind: str, message: str) -> bytes:
-    return orjson.dumps({"text": message} if kind == "slack" else {"content": message})
+    return jsonio.dumps({"text": message} if kind == "slack" else {"content": message})
 
 
 async def post_to(channel: AlertChannel, message: str) -> outbound.Sent:

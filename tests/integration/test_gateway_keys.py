@@ -11,10 +11,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 from sqlalchemy import text
 
+from app.core import jsonio
 from app.db.redis import Purpose
 from app.db.redis import client as redis_client
 from app.db.session import session_scope
@@ -44,7 +44,7 @@ async def ask(http: httpx.AsyncClient, api_key: str, content: str = "what is my 
 async def queued(call_id: str) -> dict[str, Any]:
     entries = await redis_client(Purpose.STREAM).xrevrange(STREAM, count=200)
     for _, fields in entries:
-        record: dict[str, Any] = orjson.loads(fields["json"])
+        record: dict[str, Any] = jsonio.loads(fields["json"])
         if record["call_id"] == call_id:
             return record
     raise AssertionError(f"call {call_id} was never queued")
@@ -75,7 +75,7 @@ async def test_a_live_key_reaches_the_provider_and_records_both_ids(
     # Fingerprints only: the text never reaches the queue.
     assert "prompt" not in record
     assert "response" not in record
-    assert "aadhaar" not in orjson.dumps(record).decode()
+    assert "aadhaar" not in jsonio.dumps(record).decode()
 
 
 async def test_a_test_key_works_and_is_tagged(

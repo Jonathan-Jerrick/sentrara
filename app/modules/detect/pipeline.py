@@ -261,8 +261,8 @@ class Assessment:
     def tally(self) -> dict[str, dict[str, int]]:
         """The shape policies read: `{"pii.email": {"prompt": 2}}`, plus
         `partially_checked.<detector>` for checks that did not finish."""
-        # `.value`: orjson rejects str subclasses (StrEnum) as dict keys, and
-        # fails only when the record is serialised, far from here.
+        # `.value`: plain str keys, so the record serialises the same whatever
+        # the encoder makes of a StrEnum key.
         side = self.side.value
         by_kind: dict[str, dict[str, int]] = {}
         for result in self.results:

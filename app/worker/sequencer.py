@@ -31,9 +31,9 @@ import time
 import uuid
 from typing import Any
 
-import orjson
 from redis.exceptions import ResponseError
 
+from app.core import jsonio
 from app.core.logging import get_logger
 from app.db.redis import Purpose, client
 from app.db.session import session_scope
@@ -190,7 +190,7 @@ class Sequencer:
         for entry_id, fields in entries:
             ids.append(entry_id)
             try:
-                records.append(orjson.loads(fields["json"]))
+                records.append(jsonio.loads(fields["json"]))
             except Exception:
                 undecodable.append(fields.get("json", ""))
                 logger.exception("undecodable record", extra={"entry": entry_id})
@@ -244,7 +244,7 @@ class Sequencer:
                     "failed to persist batch", extra={"organization_id": organization_id}
                 )
                 for record in batch:
-                    await self._bury(orjson.dumps(record).decode(), reason="write_failed")
+                    await self._bury(jsonio.dumps(record).decode(), reason="write_failed")
             else:
                 # Disputes the customer filed before the call was written.
                 await held.attach(calls, accepted=accepted)

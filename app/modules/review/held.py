@@ -12,10 +12,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-import orjson
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.core import jsonio
 from app.core.logging import get_logger
 from app.db.models import CallRecord, Dispute
 from app.db.redis import UNAVAILABLE, Purpose, client
@@ -86,7 +86,7 @@ class Held:
 async def hold(call_id: uuid.UUID, reason: str) -> Held | None:
     """Hold a dispute for a call not yet written; None if one is already held."""
     held = Held(uuid.uuid4(), reason, datetime.now(UTC))
-    value = orjson.dumps(
+    value = jsonio.dumps(
         {"id": str(held.id), "reason": reason, "created_at": held.created_at.isoformat()}
     )
     stored = await client(Purpose.RATELIMIT).set(_held_key(call_id), value, ex=HOLD_S, nx=True)
@@ -94,7 +94,7 @@ async def hold(call_id: uuid.UUID, reason: str) -> Held | None:
 
 
 def _held(raw: bytes | str) -> Held:
-    value = orjson.loads(raw)
+    value = jsonio.loads(raw)
     return Held(
         uuid.UUID(value["id"]), str(value["reason"]), datetime.fromisoformat(value["created_at"])
     )
@@ -191,7 +191,7 @@ async def attach(payloads: list[dict[str, Any]], *, accepted: set[uuid.UUID]) ->
 
 async def _put_back(call_id: uuid.UUID, claimed: Held) -> None:
     """Hold it again for the next batch, so a database hiccup does not lose it."""
-    value = orjson.dumps(
+    value = jsonio.dumps(
         {
             "id": str(claimed.id),
             "reason": claimed.reason,

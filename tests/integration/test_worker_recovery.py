@@ -20,10 +20,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 from sqlalchemy import text
 
+from app.core import jsonio
 from app.db.redis import Purpose
 from app.db.redis import client as redis_client
 from app.db.session import session_scope
@@ -62,7 +62,7 @@ def record_for(scope: tuple[str, str]) -> dict[str, Any]:
 
 
 async def queued(record: dict[str, Any]) -> None:
-    await redis_client(Purpose.STREAM).xadd(STREAM, {"json": orjson.dumps(record).decode()})
+    await redis_client(Purpose.STREAM).xadd(STREAM, {"json": jsonio.dumps(record).decode()})
 
 
 async def recorded(call_id: str) -> int:

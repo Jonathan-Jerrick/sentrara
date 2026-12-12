@@ -23,11 +23,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-import orjson
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import csvsafe, signing
+from app.core import csvsafe, jsonio, signing
 from app.core.config import get_settings
 from app.core.hashing import (
     CURRENT_HASH_VERSION,
@@ -258,7 +257,7 @@ async def audit_rows(
             ),
             "extra": {
                 "member": username,
-                "subjects": orjson.dumps(event.subjects).decode() if event.subjects else "",
+                "subjects": jsonio.dumps(event.subjects).decode() if event.subjects else "",
             },
         }
         for event, username in events
@@ -312,7 +311,7 @@ def package(kind: str, fmt: str, rows: list[dict[str, Any]], proof: dict[str, An
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     name = "call-records" if kind == "calls" else "audit-events"
     if fmt == "json":
-        content = orjson.dumps({"proof": proof, "rows": rows}, option=orjson.OPT_INDENT_2)
+        content = jsonio.dumps({"proof": proof, "rows": rows}, indent=True)
         return Built(content, f"{name}-{stamp}.json", len(rows), proof)
     fields = sorted(
         {f for fields in proof["covered_fields"].values() for f in fields}, key=_order(proof)
@@ -323,7 +322,7 @@ def package(kind: str, fmt: str, rows: list[dict[str, Any]], proof: dict[str, An
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(f"{name}.csv", _csv(rows, fields, extra))
-        archive.writestr("proof.json", orjson.dumps(proof, option=orjson.OPT_INDENT_2))
+        archive.writestr("proof.json", jsonio.dumps(proof, indent=True))
     return Built(buffer.getvalue(), f"{name}-{stamp}.zip", len(rows), proof)
 
 

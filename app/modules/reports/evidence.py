@@ -14,11 +14,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import orjson
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import csvsafe, signing
+from app.core import csvsafe, jsonio, signing
 from app.core.config import get_settings
 from app.core.hashing import covered_fields
 from app.db.models import (
@@ -330,7 +329,7 @@ async def build(session: AsyncSession, export: Export) -> exports.Built:
     ).scalars()
     files["erasures.csv"] = _csv(
         ["erased_at", "kinds", "rows_touched"],
-        [[_iso(x.erased_at), " ".join(x.kinds), orjson.dumps(x.counts).decode()] for x in erasures],
+        [[_iso(x.erased_at), " ".join(x.kinds), jsonio.dumps(x.counts).decode()] for x in erasures],
     )
     incidents = (
         await session.execute(
@@ -348,7 +347,7 @@ async def build(session: AsyncSession, export: Export) -> exports.Built:
          "affected"],
         [
             [_iso(i.opened_at), i.kind, i.severity, i.status, i.title, _iso(i.acknowledged_at),
-             _iso(i.resolved_at), orjson.dumps((i.detail or {}).get("affected") or {}).decode()]
+             _iso(i.resolved_at), jsonio.dumps((i.detail or {}).get("affected") or {}).decode()]
             for i in incidents
         ],
     )  # fmt: skip
@@ -356,14 +355,14 @@ async def build(session: AsyncSession, export: Export) -> exports.Built:
     files["approvals.csv"] = _csv(APPROVAL_HEADER, approvals)
     mapped = await controls.mappings(session, org)
     processing = await controls.provider_processing(session, org)
-    files["detector-accuracy.json"] = orjson.dumps(
-        {**MEASURED, "overturns": report["overturns"]}, option=orjson.OPT_INDENT_2
+    files["detector-accuracy.json"] = jsonio.dumps(
+        {**MEASURED, "overturns": report["overturns"]}, indent=True
     )
     files["controls.csv"] = _csv(
         ["control", "what", "framework", "reference", "status", "evidence"],
         [[m.control, m.what, m.framework, m.reference, m.status, m.evidence] for m in mapped],
     )
-    files["verification.json"] = orjson.dumps(verification, option=orjson.OPT_INDENT_2)
+    files["verification.json"] = jsonio.dumps(verification, indent=True)
     if VERIFIER.exists():
         files["verify_export.py"] = VERIFIER.read_bytes()
     files["report.html"] = render(

@@ -14,11 +14,11 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 from redis.asyncio import Redis
 from starlette.requests import Request
 
+from app.core import jsonio
 from app.core.errors import (
     PayloadTooLarge,
     UpstreamError,
@@ -46,7 +46,7 @@ def frame(content: str | None = None, finish: str | None = None, **delta: Any) -
         "model": "m",
         "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
     }
-    return b"data: " + orjson.dumps(chunk) + b"\n\n"
+    return b"data: " + jsonio.dumps(chunk) + b"\n\n"
 
 
 async def frames(*items: bytes) -> AsyncGenerator[bytes, None]:
@@ -64,8 +64,8 @@ def contents(out: list[bytes]) -> list[Any]:
         line = item.decode().strip()
         if line.startswith("data:") and line != "data: [DONE]":
             try:
-                chunk = orjson.loads(line[5:])
-            except orjson.JSONDecodeError:
+                chunk = jsonio.loads(line[5:])
+            except jsonio.JSONDecodeError:
                 found.append(line)
                 continue
             choices = chunk.get("choices") or []

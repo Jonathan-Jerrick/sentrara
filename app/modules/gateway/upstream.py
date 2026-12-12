@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-import orjson
 
+from app.core import jsonio
 from app.core.errors import ProviderKeyRefused, UpstreamError, UpstreamTimeout, UpstreamUnavailable
 from app.core.logging import get_logger
 from app.providers.client import auth_headers, client
@@ -134,8 +134,8 @@ async def stream(
             if response.status_code >= 400:
                 raw = await response.aread()
                 try:
-                    capture.error_body = orjson.loads(raw)
-                except orjson.JSONDecodeError:
+                    capture.error_body = jsonio.loads(raw)
+                except jsonio.JSONDecodeError:
                     capture.error_body = {"error": {"message": raw.decode(errors="replace")[:500]}}
                 if response.status_code == 401:
                     raise ProviderKeyRefused(provider.id, provider.label)
@@ -181,7 +181,7 @@ def _absorb(line: str, capture: Capture) -> None:
     if not data or data == "[DONE]":
         return
 
-    chunk = orjson.loads(data)
+    chunk = jsonio.loads(data)
     capture.note_usage(chunk.get("usage"))
 
     for choice in chunk.get("choices") or []:

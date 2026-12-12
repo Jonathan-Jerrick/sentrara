@@ -17,11 +17,11 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 from sqlalchemy import select
 
 from app import ops
+from app.core import jsonio
 from app.core.config import get_settings
 from app.db import redis as redis_module
 from app.db.models import AuditEvent, Incident, Organization, TrainingExport, TrainingRun
@@ -198,7 +198,7 @@ async def test_export_writes_a_private_bundle_and_record_run_stores_the_result(
         in_own_loop, lambda: training.main(["export", "--since", since, "--out", str(out)])
     )
     assert exported == 0
-    report = orjson.loads(capsys.readouterr().out)
+    report = jsonio.loads(capsys.readouterr().out)
     assert out.stat().st_mode & 0o777 == 0o600
     assert report["sha256"] == bundle.digest(out.read_bytes())
     assert report["bundle"] == str(out)
@@ -207,7 +207,7 @@ async def test_export_writes_a_private_bundle_and_record_run_stores_the_result(
     elsewhere = str(uuid.uuid4())
     result = tmp_path / "run.json"
     result.write_bytes(
-        orjson.dumps(
+        jsonio.dumps(
             {
                 "bundle_sha256": report["sha256"],
                 "samples": 0,
@@ -220,7 +220,7 @@ async def test_export_writes_a_private_bundle_and_record_run_stores_the_result(
         in_own_loop, lambda: training.main(["record-run", "--result", str(result)])
     )
     assert recorded == 0
-    run_id = orjson.loads(capsys.readouterr().out)["run_id"]
+    run_id = jsonio.loads(capsys.readouterr().out)["run_id"]
     async with session_scope() as db:
         run = await db.get(TrainingRun, uuid.UUID(run_id))
         assert run is not None
@@ -235,7 +235,7 @@ async def test_record_run_refuses_a_bundle_this_server_never_exported(
     clean_db: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     result = tmp_path / "run.json"
-    result.write_bytes(orjson.dumps({"bundle_sha256": "0" * 64, "samples": 1}))
+    result.write_bytes(jsonio.dumps({"bundle_sha256": "0" * 64, "samples": 1}))
     await fresh_pools()
     refused = await asyncio.to_thread(
         in_own_loop, lambda: training.main(["record-run", "--result", str(result)])

@@ -17,10 +17,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import orjson
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.core import jsonio
 from app.db.models import (
     Organization,
     TrainingExport,
@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
                 raw, manifest = await export(since, include_demo=args.include_demo)
                 write(args.out, raw)
                 return {"bundle": str(args.out), "sha256": bundle.digest(raw), **manifest}
-            result = RunResult.model_validate(orjson.loads(args.result.read_bytes()))
+            result = RunResult.model_validate(jsonio.loads(args.result.read_bytes()))
             return {"run_id": await record_run(result)}
         finally:
             await dispose()
@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"refused: {refused}\n")
         return 1
     # Counts and hashes only.
-    sys.stdout.write(orjson.dumps(report, option=orjson.OPT_INDENT_2).decode() + "\n")
+    sys.stdout.write(jsonio.dumps(report, indent=True).decode() + "\n")
     return 0
 
 

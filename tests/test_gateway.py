@@ -11,9 +11,9 @@ import uuid
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 
+from app.core import jsonio
 from app.db.models import Policy
 from app.modules.detect import pipeline as detect
 from app.modules.gateway import pipeline, relay
@@ -77,7 +77,7 @@ async def test_the_provider_prefix_is_stripped_before_forwarding(
 
     await client.post("/v1/chat/completions", json=ask())
 
-    sent = orjson.loads(mock_upstream["requests"][0].content)
+    sent = jsonio.loads(mock_upstream["requests"][0].content)
     assert sent["model"] == "openai/gpt-oss-20b"
 
 
@@ -189,7 +189,7 @@ async def test_a_stream_is_reframed_without_a_stray_blank_event(
 ) -> None:
     """An extra newline reads as an empty event: curl looks fine and the OpenAI
     SDK yields nothing at all."""
-    chunk = orjson.dumps(
+    chunk = jsonio.dumps(
         {"choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": None}]}
     ).decode()
     mock_upstream["handler"] = lambda request: sse(chunk, chunk)
@@ -205,7 +205,7 @@ async def test_a_stream_is_reframed_without_a_stray_blank_event(
     assert all(f.startswith("data: ") for f in frames)
     assert frames[-1] == "data: [DONE]"
     text = "".join(
-        (orjson.loads(f[6:])["choices"] or [{}])[0].get("delta", {}).get("content") or ""
+        (jsonio.loads(f[6:])["choices"] or [{}])[0].get("delta", {}).get("content") or ""
         for f in frames[:-1]
     )
     assert text == "hihi"
@@ -215,10 +215,10 @@ async def test_a_streamed_call_is_recorded_as_a_fingerprint_not_text(
     client: httpx.AsyncClient, mock_upstream: dict[str, Any], records: list[dict[str, Any]]
 ) -> None:
     parts = [
-        orjson.dumps({"choices": [{"index": 0, "delta": {"content": word}}]}).decode()
+        jsonio.dumps({"choices": [{"index": 0, "delta": {"content": word}}]}).decode()
         for word in ("one ", "two")
     ]
-    usage = orjson.dumps(
+    usage = jsonio.dumps(
         {"choices": [], "usage": {"prompt_tokens": 7, "completion_tokens": 2}}
     ).decode()
     mock_upstream["handler"] = lambda request: sse(*parts, usage)
@@ -248,7 +248,7 @@ async def test_usage_is_requested_on_streams_so_cost_is_measured_not_guessed(
 
     await client.post("/v1/chat/completions", json=ask(stream=True))
 
-    sent = orjson.loads(mock_upstream["requests"][0].content)
+    sent = jsonio.loads(mock_upstream["requests"][0].content)
     assert sent["stream_options"] == {"include_usage": True}
 
 
@@ -261,7 +261,7 @@ async def test_the_callers_own_stream_options_win(
         "/v1/chat/completions", json=ask(stream=True, stream_options={"include_usage": False})
     )
 
-    sent = orjson.loads(mock_upstream["requests"][0].content)
+    sent = jsonio.loads(mock_upstream["requests"][0].content)
     assert sent["stream_options"] == {"include_usage": False}
 
 
@@ -272,7 +272,7 @@ async def test_a_parameter_the_provider_rejects_is_stripped_and_declared(
 
     response = await client.post("/v1/chat/completions", json=ask(logprobs=True))
 
-    sent = orjson.loads(mock_upstream["requests"][0].content)
+    sent = jsonio.loads(mock_upstream["requests"][0].content)
     assert "logprobs" not in sent
     assert response.headers["x-sentrara-stripped-params"] == "logprobs"
 
@@ -291,8 +291,8 @@ async def test_a_credential_in_the_prompt_is_scored_without_being_stored(
     assert signals["findings"]["secret.aws_access_key"] == {"prompt": 1}
     # Neither the matched value nor the text around it is anywhere in the
     # record. Keeping either would recreate the leak inside our own database.
-    assert FAKE_AWS_KEY not in orjson.dumps(records[0]).decode()
-    assert "debug this" not in orjson.dumps(records[0]).decode()
+    assert FAKE_AWS_KEY not in jsonio.dumps(records[0]).decode()
+    assert "debug this" not in jsonio.dumps(records[0]).decode()
 
 
 async def test_an_oversized_body_is_refused_before_it_is_parsed(client: httpx.AsyncClient) -> None:
@@ -568,7 +568,7 @@ async def test_a_redacted_request_never_carries_the_value_upstream(
         },
     )
 
-    sent = orjson.loads(mock_upstream["requests"][0].content)
+    sent = jsonio.loads(mock_upstream["requests"][0].content)
     assert sent["messages"][1]["content"] == "my aadhaar is [AADHAAR], update it"
     assert sent["messages"][0]["content"] == "You help with loans."
     assert response.headers["x-sentrara-outcome"] == "redacted"
@@ -576,7 +576,7 @@ async def test_a_redacted_request_never_carries_the_value_upstream(
     assert "removed your Aadhaar" in response.headers["x-sentrara-message"]
     assert records[0]["outcome"] == "redacted"
     assert records[0]["redactions"] == 1
-    assert AADHAAR not in orjson.dumps(records[0]).decode()
+    assert AADHAAR not in jsonio.dumps(records[0]).decode()
 
 
 async def test_an_exception_leaves_a_loan_account_number_alone(
@@ -592,7 +592,7 @@ async def test_an_exception_leaves_a_loan_account_number_alone(
         "/v1/chat/completions", json=ask(f"my loan account {AADHAAR} is overdue")
     )
 
-    sent = orjson.loads(mock_upstream["requests"][0].content)
+    sent = jsonio.loads(mock_upstream["requests"][0].content)
     assert AADHAAR in sent["messages"][0]["content"]
     # The exception excuses the rule; the detector still saw an identifier, so
     # the default risk score may flag it, but nothing is removed.
@@ -643,13 +643,13 @@ async def test_grounding_documents_are_stripped_and_recorded_without_text(
 
     await client.post("/v1/chat/completions", json=ask(sentrara={"context": documents}))
 
-    sent = orjson.loads(mock_upstream["requests"][0].content)
+    sent = jsonio.loads(mock_upstream["requests"][0].content)
     assert "sentrara" not in sent
     meta = records[0]["signals"]["context"]
     assert meta["count"] == 2
     assert meta["ids"] == ["fees-v3", "emi"]
     assert len(meta["sha256"]) == 64
-    assert "Late fee" not in orjson.dumps(records[0]).decode()
+    assert "Late fee" not in jsonio.dumps(records[0]).decode()
 
 
 async def test_malformed_grounding_is_refused(client: httpx.AsyncClient) -> None:
@@ -735,7 +735,7 @@ async def test_a_cap_rule_shortens_the_answer_the_provider_is_asked_for(
     response = await client.post("/v1/chat/completions", json=ask("hi", max_tokens=400))
 
     assert response.status_code == 200
-    assert orjson.loads(mock_upstream["requests"][0].content)["max_tokens"] == 50
+    assert jsonio.loads(mock_upstream["requests"][0].content)["max_tokens"] == 50
 
 
 async def test_a_cap_rule_in_shadow_leaves_the_request_alone(
@@ -752,4 +752,4 @@ async def test_a_cap_rule_in_shadow_leaves_the_request_alone(
 
     await client.post("/v1/chat/completions", json=ask("hi", max_tokens=400))
 
-    assert orjson.loads(mock_upstream["requests"][0].content)["max_tokens"] == 400
+    assert jsonio.loads(mock_upstream["requests"][0].content)["max_tokens"] == 400

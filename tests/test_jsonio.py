@@ -89,3 +89,10 @@ def test_round_trip() -> None:
 
 def test_a_surrogate_pair_and_large_finite_numbers_still_decode() -> None:
     assert jsonio.loads(b'["\\ud83d\\ude00", 1e308]') == ["\U0001f600", 1e308]
+
+
+def test_a_lone_surrogate_in_text_and_an_oversized_integer_are_decode_errors() -> None:
+    with pytest.raises(jsonio.JSONDecodeError):
+        jsonio.loads('["\ud800"]')
+    with pytest.raises(jsonio.JSONDecodeError):
+        jsonio.loads(b"1" * 5000)

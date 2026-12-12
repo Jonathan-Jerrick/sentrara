@@ -75,12 +75,21 @@ def _check_text(value: Any) -> None:
 def loads(data: bytes | bytearray | str) -> Any:
     try:
         # UTF-8 only, as orjson was: json alone would also take UTF-16 and -32.
-        text = data if isinstance(data, str) else bytes(data).decode()
+        if isinstance(data, str):
+            text = data
+            text.encode()
+        else:
+            text = bytes(data).decode()
         value = json.loads(text, parse_constant=_no_constant, parse_float=_finite)
         if _SURROGATE_ESCAPE.search(text):
             _check_text(value)
         return value
+    except JSONDecodeError:
+        raise
     except UnicodeError as exc:
         raise JSONDecodeError("invalid UTF-8 or a lone surrogate", "", 0) from exc
+    except ValueError as exc:
+        # An integer past Python's digit limit, which stays on.
+        raise JSONDecodeError("number out of range", "", 0) from exc
     except RecursionError as exc:
         raise JSONDecodeError("nested too deeply", "", 0) from exc

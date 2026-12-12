@@ -96,4 +96,5 @@ subscriber is a personal email address that does not belong in a public
 template. Its specification: a monthly cost budget of 10 USD, actual-spend
 alerts at 50, 80 and 100 percent by email, tagged `project=sentrara`.
 `stack.sh drift` compares the live budget with that and fails on any
-difference. Change it in the Budgets console, and then change it here too.
+difference. To change it, change it in the Budgets console, in `BUDGET` in
+`stack.sh` and here.

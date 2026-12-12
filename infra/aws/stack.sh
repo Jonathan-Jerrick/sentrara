@@ -91,11 +91,17 @@ update() {
   aws cloudformation create-change-set --stack-name "$STACK" --change-set-name "$name" \
     --template-body "file://$TEMPLATE" --parameters "$(parameters)" \
     --capabilities CAPABILITY_NAMED_IAM --tags Key=project,Value=sentrara > /dev/null
-  if ! changes=$(show "$name"); then
+  local errors reason
+  errors=$(mktemp)
+  if ! changes=$(show "$name" 2> "$errors"); then
+    reason=$(cat "$errors") && rm -f "$errors"
     aws cloudformation delete-change-set --stack-name "$STACK" --change-set-name "$name"
-    echo "no change"
-    return 0
+    case $reason in
+      *"didn't contain changes"* | *"No updates are to be performed"*) echo "no change" && return 0 ;;
+      *) die "the change set failed: $reason" ;;
+    esac
   fi
+  rm -f "$errors"
   echo "$changes"
   # Everything here holds state or identity: nothing is replaced or removed by
   # a template edit; that is done by hand, on purpose.
@@ -110,7 +116,8 @@ update() {
 
 # The budget's specification; see README.md, "AWS", for why it is not in the stack.
 BUDGET='{"BudgetName":"sentrara-monthly","BudgetType":"COST","TimeUnit":"MONTHLY","Limit":"10.0 USD",
-  "Thresholds":[50,80,100],"Subscribers":["EMAIL"],"Tags":[{"Key":"project","Value":"sentrara"}]}'
+  "Notifications":["ACTUAL GREATER_THAN 100 PERCENTAGE","ACTUAL GREATER_THAN 50 PERCENTAGE",
+  "ACTUAL GREATER_THAN 80 PERCENTAGE"],"Subscribers":["EMAIL"],"Tags":[{"Key":"project","Value":"sentrara"}]}'
 
 drift() {
   local detection status acc live drifted=0
@@ -123,12 +130,27 @@ drift() {
     break
   done
   [ "$status" = DETECTION_COMPLETE ] || die "drift detection: $status"
-  aws cloudformation describe-stack-resource-drifts --stack-name "$STACK" \
-    --query 'StackResourceDrifts[].[LogicalResourceId,StackResourceDriftStatus]' --output text
-  if aws cloudformation describe-stack-resource-drifts --stack-name "$STACK" \
-    --stack-resource-drift-status-filters MODIFIED DELETED \
-    --query 'StackResourceDrifts[].PropertyDifferences[].[PropertyPath,DifferenceType]' \
-    --output text | grep .; then
+  local drifts
+  drifts=$(aws cloudformation describe-stack-resource-drifts --stack-name "$STACK" --output json)
+  jq -r '.StackResourceDrifts[] | "\(.LogicalResourceId)\t\(.StackResourceDriftStatus)"' <<< "$drifts"
+  if jq -e '[.StackResourceDrifts[] | select(.StackResourceDriftStatus != "IN_SYNC")] | length > 0' \
+    <<< "$drifts" > /dev/null; then
+    jq -r '.StackResourceDrifts[] | select(.StackResourceDriftStatus != "IN_SYNC")
+      | "\(.LogicalResourceId) \(.StackResourceDriftStatus) \(.PropertyDifferences // [] | map(.PropertyPath) | join(","))"' \
+      <<< "$drifts"
+    drifted=1
+  fi
+
+  # Drift detection does not cover bucket policies: the one statement is read back.
+  local bucket policy
+  bucket=$(sed -n 's/^ *BucketName: //p' "$TEMPLATE")
+  policy=$(aws s3api get-bucket-policy --bucket "$bucket" --query Policy --output text)
+  if jq -e --arg b "arn:aws:s3:::$bucket" '.Statement == [{Sid: "TLSOnly", Effect: "Deny",
+      Principal: "*", Action: "s3:*", Resource: [$b, ($b + "/*")],
+      Condition: {Bool: {"aws:SecureTransport": "false"}}}]' <<< "$policy" > /dev/null; then
+    echo "BackupsPolicy IN_SYNC"
+  else
+    echo "BackupsPolicy MODIFIED: $policy"
     drifted=1
   fi
 
@@ -137,7 +159,9 @@ drift() {
     aws budgets describe-budget --region us-east-1 --account-id "$acc" --budget-name sentrara-monthly \
       --query 'Budget.{n:BudgetName,t:BudgetType,u:TimeUnit,l:join(`" "`,[BudgetLimit.Amount,BudgetLimit.Unit])}' --output json
     aws budgets describe-notifications-for-budget --region us-east-1 --account-id "$acc" \
-      --budget-name sentrara-monthly --query 'Notifications[].Threshold' --output json
+      --budget-name sentrara-monthly --output json \
+      | jq '[.Notifications[] | "\(.NotificationType) \(.ComparisonOperator) \(.Threshold) \(.ThresholdType // "PERCENTAGE")"
+        | sub(" (?<n>[0-9]+)\\.0 "; " \(.n) ")] | sort'
     aws budgets describe-notifications-for-budget --region us-east-1 --account-id "$acc" \
       --budget-name sentrara-monthly --query 'Notifications[]' --output json \
       | jq -c '.[]' | while read -r n; do
@@ -149,8 +173,8 @@ drift() {
   )
   if jq -e -s --argjson want "$BUDGET" '
       {BudgetName: .[0].n, BudgetType: .[0].t, TimeUnit: .[0].u, Limit: .[0].l,
-       Thresholds: (.[1] | map(floor) | sort), Subscribers: .[2], Tags: .[3]}
-      == ($want | .Thresholds |= sort)' <<< "$live" > /dev/null; then
+       Notifications: .[1], Subscribers: .[2], Tags: .[3]}
+      == ($want | .Notifications |= sort)' <<< "$live" > /dev/null; then
     echo "Budget sentrara-monthly IN_SYNC"
   else
     echo "Budget sentrara-monthly MODIFIED: $(jq -c -s . <<< "$live")"

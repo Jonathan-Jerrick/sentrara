@@ -269,6 +269,9 @@ Resources:
       LaunchTemplate:
         LaunchTemplateId: !Ref LaunchTemplate
         Version: "1"
+      Tags:
+        - { Key: Name, Value: sentrara }
+        - { Key: project, Value: sentrara }
 
   Backups:
     Type: AWS::S3::Bucket

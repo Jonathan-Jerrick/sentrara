@@ -1,0 +1,318 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sentrara's demo server in ap-south-2: keyless GitHub OIDC push to ECR, the
+  ECR repositories, one on-demand EC2 instance reached only through Session
+  Manager, and a private bucket for nightly backups. Every resource here was
+  created by hand first and imported; none may be replaced, so each is retained
+  if the stack goes. The cost budget lives in us-east-1 and is outside this
+  stack (README.md, "AWS").
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  UserDataBase64:
+    Type: String
+    Description: infra/aws/user-data.sh, base64; stack.sh passes it so the file stays the one source.
+  GitHubRepository:
+    Type: String
+    Default: Jonathan-Jerrick@125822730/sentrara@1485653195
+    Description: The OIDC subject's repository, with owner and repository IDs so a renamed or recreated repository cannot assume the role.
+
+Resources:
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [ab9d0263244dd0326eb67015705a667e79cfe998]
+      Tags: [{ Key: project, Value: sentrara }]
+
+  PushRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: CI pushes images without any stored AWS key.
+        must:
+          - Trust only main and v* tags of this repository, by owner and repository ID.
+    Properties:
+      RoleName: sentrara-github-push
+      Description: GitHub Actions in Jonathan-Jerrick/sentrara (main, v* tags) pushes Sentrara images to ECR
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHubOidc }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepository}:ref:refs/heads/main
+                  - !Sub repo:${GitHubRepository}:ref:refs/tags/v*
+      Tags: [{ Key: project, Value: sentrara }]
+
+  PushPolicy:
+    Type: AWS::IAM::RolePolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: >-
+          BatchGetImage stays: docker buildx reads the manifest back after a
+          push, and the publish job fails without it. It reads only these
+          three repositories, which hold nothing the role did not push.
+    Properties:
+      RoleName: !Ref PushRole
+      PolicyName: ecr-push-sentrara
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: Login
+            Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Sid: PushOnly
+            Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:InitiateLayerUpload
+              - ecr:UploadLayerPart
+              - ecr:CompleteLayerUpload
+              - ecr:PutImage
+              - ecr:BatchGetImage
+            Resource: [!GetAtt Gateway.Arn, !GetAtt Web.Arn, !GetAtt Config.Arn]
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: sentrara-ec2
+      Description: "The Sentrara server: Session Manager, and pull-only on Sentrara's ECR repositories"
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags: [{ Key: project, Value: sentrara }]
+
+  ServerPullPolicy:
+    Type: AWS::IAM::RolePolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: !Ref ServerRole
+      PolicyName: ecr-pull-sentrara
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: Login
+            Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Sid: PullOnly
+            Effect: Allow
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+            Resource: [!GetAtt Gateway.Arn, !GetAtt Web.Arn, !GetAtt Config.Arn]
+
+  ServerBackupPolicy:
+    Type: AWS::IAM::RolePolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: A compromised server can add backups but never read, list, delete or replace them.
+        must:
+          - PutObject only, only under backups/, only with If-None-Match.
+    Properties:
+      RoleName: !Ref ServerRole
+      PolicyName: backup-put-only
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: NewBackupsOnly
+            Effect: Allow
+            Action: s3:PutObject
+            Resource: !Sub ${Backups.Arn}/backups/*
+            Condition:
+              "Null": { "s3:if-none-match": "false" }
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      InstanceProfileName: sentrara-ec2
+      Roles: [!Ref ServerRole]
+
+  Gateway:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: sentrara/gateway
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      EncryptionConfiguration: { EncryptionType: AES256 }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Keep the last 3 releases","selection":{"tagStatus":"tagged","tagPrefixList":["v"],"countType":"imageCountMoreThan","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"Keep the last 3 builds of main","selection":{"tagStatus":"tagged","tagPrefixList":["main-"],"countType":"imageCountMoreThan","countNumber":3},"action":{"type":"expire"}},{"rulePriority":3,"description":"Untagged layers after a day","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":1},"action":{"type":"expire"}}]}
+      Tags: [{ Key: project, Value: sentrara }]
+
+  Web:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: sentrara/web
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      EncryptionConfiguration: { EncryptionType: AES256 }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Keep the last 3 releases","selection":{"tagStatus":"tagged","tagPrefixList":["v"],"countType":"imageCountMoreThan","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"Keep the last 3 builds of main","selection":{"tagStatus":"tagged","tagPrefixList":["main-"],"countType":"imageCountMoreThan","countNumber":3},"action":{"type":"expire"}},{"rulePriority":3,"description":"Untagged layers after a day","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":1},"action":{"type":"expire"}}]}
+      Tags: [{ Key: project, Value: sentrara }]
+
+  Config:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: sentrara/config
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      EncryptionConfiguration: { EncryptionType: AES256 }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Keep the last 3 releases","selection":{"tagStatus":"tagged","tagPrefixList":["v"],"countType":"imageCountMoreThan","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"Keep the last 3 builds of main","selection":{"tagStatus":"tagged","tagPrefixList":["main-"],"countType":"imageCountMoreThan","countNumber":3},"action":{"type":"expire"}},{"rulePriority":3,"description":"Untagged layers after a day","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":1},"action":{"type":"expire"}}]}
+      Tags: [{ Key: project, Value: sentrara }]
+
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: >-
+          A public website: 80 for Let's Encrypt and the redirect, 443 for the
+          sites. Attached to the Sentrara instance only.
+        must:
+          - No SSH or any other port; Session Manager is the only way in.
+    Properties:
+      GroupName: sentrara-web
+      GroupDescription: "Sentrara: HTTP and HTTPS only, no SSH"
+      VpcId: vpc-01bbe34685c3e2d0e
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP (Lets Encrypt and redirect) }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+      SecurityGroupEgress:
+        - { IpProtocol: "-1", CidrIp: 0.0.0.0/0 }
+      Tags:
+        - { Key: Name, Value: sentrara-web }
+        - { Key: project, Value: sentrara }
+
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      LaunchTemplateName: sentrara
+      LaunchTemplateData:
+        ImageId: ami-0a87d67ff218f4b4e
+        InstanceType: c7i-flex.large
+        IamInstanceProfile: { Name: !Ref ServerProfile }
+        InstanceInitiatedShutdownBehavior: stop
+        UserData: !Ref UserDataBase64
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+          HttpEndpoint: enabled
+          InstanceMetadataTags: disabled
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: { Encrypted: true, DeleteOnTermination: true, VolumeSize: 20, VolumeType: gp3 }
+        NetworkInterfaces:
+          - { DeviceIndex: 0, AssociatePublicIpAddress: true, DeleteOnTermination: true, Groups: [!Ref WebSecurityGroup] }
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{ Key: project, Value: sentrara }, { Key: Name, Value: sentrara }]
+          - ResourceType: volume
+            Tags: [{ Key: project, Value: sentrara }, { Key: Name, Value: sentrara }]
+          - ResourceType: network-interface
+            Tags: [{ Key: project, Value: sentrara }, { Key: Name, Value: sentrara }]
+      TagSpecifications:
+        - ResourceType: launch-template
+          Tags: [{ Key: project, Value: sentrara }]
+
+  Server:
+    Type: AWS::EC2::Instance
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: The database lives on this instance's volume; replacing it loses everything not yet backed up.
+        must:
+          - The launch template version stays pinned. A new version (user data, AMI) applies only to a new instance, made on purpose.
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: "1"
+
+  Backups:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: An off-instance copy of each nightly pg_dump, kept 14 days.
+        must:
+          - Private, TLS only, encrypted. Versioning off by decision; overwrites are refused by the put policy instead.
+    Properties:
+      BucketName: sentrara-backups-375a2b96
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+            BucketKeyEnabled: false
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-after-14-days
+            Status: Enabled
+            ExpirationInDays: 14
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      Tags: [{ Key: project, Value: sentrara }]
+
+  BackupsPolicy:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref Backups
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt Backups.Arn, !Sub "${Backups.Arn}/*"]
+            Condition:
+              Bool: { aws:SecureTransport: "false" }

@@ -19,10 +19,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 from sqlalchemy import func, select
 
+from app.core import jsonio
 from app.db import grants
 from app.db.models import AuditEvent, ChainCheck, WebhookDelivery
 from app.db.redis import Purpose
@@ -395,7 +395,7 @@ async def test_a_batch_that_cannot_be_written_is_dead_lettered_and_others_still_
     assert await recorded(broken["call_id"]) == 0
     (buried,) = await dead_letters()
     assert buried["reason"] == "write_failed"
-    assert orjson.loads(buried["json"])["call_id"] == broken["call_id"]
+    assert jsonio.loads(buried["json"])["call_id"] == broken["call_id"]
 
 
 async def test_a_record_that_cannot_even_be_dead_lettered_is_logged(

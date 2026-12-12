@@ -11,13 +11,13 @@ from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
-import orjson
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import jsonio
 from app.db.models import CallRecord, DataKey, Dispute, ReviewItem, TrainingSample
 from app.modules.privacy import keys
 from app.providers.registry import DEMO
@@ -33,14 +33,14 @@ def bundle_key(training_key: bytes) -> bytes:
 
 def seal(contents: dict[str, Any], training_key: bytes) -> bytes:
     nonce = secrets.token_bytes(12)
-    body = AESGCM(bundle_key(training_key)).encrypt(nonce, orjson.dumps(contents), BOUND)
+    body = AESGCM(bundle_key(training_key)).encrypt(nonce, jsonio.dumps(contents), BOUND)
     return MAGIC + nonce + body
 
 
 def open_bundle(raw: bytes, training_key: bytes) -> dict[str, Any]:
     if raw[:4] != MAGIC:
         raise ValueError("not a training bundle")
-    opened: dict[str, Any] = orjson.loads(
+    opened: dict[str, Any] = jsonio.loads(
         AESGCM(bundle_key(training_key)).decrypt(raw[4:16], raw[16:], BOUND)
     )
     return opened

@@ -13,8 +13,7 @@ import hmac
 import time
 from typing import Any, Protocol
 
-import orjson
-
+from app.core import jsonio
 from app.core.config import get_settings
 from app.core.crypto import derived_key
 from app.core.logging import get_logger
@@ -178,8 +177,8 @@ async def lookup(keys: list[str]) -> dict[str, dict[str, Any]]:
         if raw is None:
             continue
         try:
-            value = orjson.loads(raw)
-        except orjson.JSONDecodeError:
+            value = jsonio.loads(raw)
+        except jsonio.JSONDecodeError:
             continue
         if isinstance(value, dict):
             found[name] = value
@@ -211,7 +210,7 @@ async def store(entries: dict[str, dict[str, Any]]) -> None:
             return
         async with redis.pipeline(transaction=False) as batch:
             for name, value in entries.items():
-                batch.set(name, orjson.dumps(value), ex=ttl)
+                batch.set(name, jsonio.dumps(value), ex=ttl)
             await batch.execute()
     except UNAVAILABLE:
         logger.warning("segment cache unavailable, scores not stored")

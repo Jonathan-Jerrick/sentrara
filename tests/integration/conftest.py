@@ -26,7 +26,6 @@ from typing import Any
 os.environ.setdefault("ENV", "development")
 
 import httpx
-import orjson
 import pyotp
 import pytest
 import pytest_asyncio
@@ -34,7 +33,7 @@ import time_machine
 from sqlalchemy import event, pool, select, text, update
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.core import csrf
+from app.core import csrf, jsonio
 from app.core.config import get_settings
 from app.core.crypto import Sealed, seal, unseal
 from app.core.passwords import hash_password
@@ -419,7 +418,7 @@ async def drain() -> list[dict[str, Any]]:
 async def _drain() -> list[dict[str, Any]]:
     stream = redis_client(Purpose.STREAM)
     entries = await stream.xrange(STREAM)
-    records = [orjson.loads(fields["json"]) for _, fields in entries]
+    records = [jsonio.loads(fields["json"]) for _, fields in entries]
     by_org: dict[str, list[dict[str, Any]]] = {}
     for record in records:
         by_org.setdefault(record["organization_id"], []).append(record)

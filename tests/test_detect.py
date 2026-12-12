@@ -18,9 +18,9 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-import orjson
 import pytest
 
+from app.core import jsonio
 from app.modules.detect import pipeline as detect
 from app.modules.detect.base import Result, Side, Signal
 from app.modules.detect.evasion import Evasion, Volume
@@ -62,7 +62,7 @@ def test_a_credential_is_found_and_its_value_is_not_kept() -> None:
     signals = Patterns().scan(f"my key is {FAKE_AWS_KEY} please help", Side.PROMPT)
 
     assert "secret.aws_access_key" in kinds(signals)
-    assert FAKE_AWS_KEY not in orjson.dumps([s.kind for s in signals]).decode()
+    assert FAKE_AWS_KEY not in jsonio.dumps([s.kind for s in signals]).decode()
 
 
 def test_a_card_number_needs_to_pass_luhn() -> None:
@@ -301,12 +301,11 @@ async def test_empty_text_costs_nothing() -> None:
 
 @pytest.mark.asyncio
 async def test_the_tally_is_json_serialisable() -> None:
-    """`Side` is a StrEnum, and orjson rejects str subclasses as dict keys.
-    Without `.value` this surfaces at the far end of the pipeline as a failed
-    record write, long after the scan returned successfully."""
+    """`Side` is a StrEnum; the tally's keys are its plain values, so the
+    record that carries them serialises as written."""
     result = await detect.assess(f"key {FAKE_AWS_KEY}", Side.PROMPT, detectors=[Patterns()])
 
-    encoded = orjson.dumps(result.tally()).decode()
+    encoded = jsonio.dumps(result.tally()).decode()
     assert '"prompt"' in encoded
 
 

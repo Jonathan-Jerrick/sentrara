@@ -11,8 +11,8 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
-import orjson
 
+from app.core import jsonio
 from app.core.errors import ProviderKeyRefused
 from app.core.logging import get_logger
 from app.db.redis import UNAVAILABLE, Purpose, client
@@ -62,7 +62,7 @@ async def chat_models(
         try:
             cached = await redis.get(_key(application_id, provider))
             if cached:
-                return list(orjson.loads(cached))
+                return list(jsonio.loads(cached))
         except UNAVAILABLE:
             logger.warning("model list cache unavailable")
     try:
@@ -81,7 +81,7 @@ async def chat_models(
         if isinstance(entry, dict) and chats(entry)
     )
     try:
-        await redis.set(_key(application_id, provider), orjson.dumps(ids), ex=_TTL_S)
+        await redis.set(_key(application_id, provider), jsonio.dumps(ids), ex=_TTL_S)
     except UNAVAILABLE:
         logger.warning("model list cache unavailable, list not stored")
     return ids

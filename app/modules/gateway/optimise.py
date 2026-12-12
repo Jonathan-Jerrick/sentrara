@@ -17,7 +17,7 @@ import math
 import re
 from typing import Any
 
-import orjson
+from app.core import jsonio
 
 SYSTEM_ROLES = frozenset({"system", "developer"})
 # Characters per token, for estimates made before the provider has counted.
@@ -196,7 +196,7 @@ RESERVE_BYTES_PER_TOKEN = 3
 def estimate_prompt_tokens(payload: dict[str, Any]) -> int:
     """A conservative count of what the provider will bill for the prompt: the
     messages and any tool definitions as JSON, which also counts their framing."""
-    sent = orjson.dumps([payload.get("messages"), payload.get("tools")])
+    sent = jsonio.dumps([payload.get("messages"), payload.get("tools")])
     return math.ceil(len(sent) / RESERVE_BYTES_PER_TOKEN)
 
 
@@ -255,5 +255,5 @@ def cache_key(
         "documents": documents,
         "params": {k: v for k, v in sorted(payload.items()) if k not in _IRRELEVANT},
     }
-    digest = hashlib.sha256(orjson.dumps(material, option=orjson.OPT_SORT_KEYS)).hexdigest()
+    digest = hashlib.sha256(jsonio.dumps(material, sort_keys=True)).hexdigest()
     return f"answer:{application_id}:{digest}"

@@ -19,8 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-import orjson
-
+from app.core import jsonio
 from app.core.logging import get_logger
 from app.ml import runtime
 from app.modules.ledger.emit import emit
@@ -142,7 +141,7 @@ async def _take(
         if data_key is None:
             return
         loop = asyncio.get_running_loop()
-        plaintext = orjson.dumps({"prompt": prompt, "answer": answer})
+        plaintext = jsonio.dumps({"prompt": prompt, "answer": answer})
         bound = keys.sample_binding(application.organization_id, end_user_id, context.call_id)
         ciphertext = await loop.run_in_executor(_executor, keys.seal, data_key, plaintext, bound)
         del plaintext

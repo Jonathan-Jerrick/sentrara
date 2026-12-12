@@ -88,12 +88,13 @@ RUN uv sync --frozen --no-dev --no-install-project
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 # Debian's fixes for CVE-2026-124851 (zstd), CVE-2026-107494 and CVE-2026-124709
-# (OpenSSL), until the pinned base image is rebuilt with them
+# (OpenSSL) and CVE-2026-136270 (glibc), until the pinned base image is rebuilt with them
 # (infra/scan.sh fails on fixable HIGH and CRITICAL findings in every image).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade libzstd1=1.5.7+dfsg-1+deb13u1 \
        libssl3t64=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1 \
        openssl-provider-legacy=3.5.10-1~deb13u1 \
+       libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONUNBUFFERED=1 \

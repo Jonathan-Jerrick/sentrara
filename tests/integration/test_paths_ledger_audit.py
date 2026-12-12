@@ -281,10 +281,15 @@ async def test_one_organisation_failing_to_chain_does_not_stop_the_others(
         return await real(session, organization_id)
 
     monkeypatch.setattr(audit_chain, "chain_organization", failing_for_first)
+    # Only this pass and only the chain's logger: the signups above logged
+    # requests, captured or not depending on the level an earlier test left.
+    caplog.clear()
     with caplog.at_level(logging.ERROR, logger=audit_chain.__name__):
         done = await audit_chain.chain_all()
     assert done > 0
-    assert [r.getMessage() for r in caplog.records] == ["could not chain audit events"]
+    failures = [r for r in caplog.records if r.name == audit_chain.__name__]
+    assert [r.getMessage() for r in failures] == ["could not chain audit events"]
+    assert [getattr(r, "organization_id", None) for r in failures] == [first]
     async with session_scope() as db:
         pending = {
             str(o)

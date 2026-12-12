@@ -38,8 +38,7 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import Any
 
-import orjson
-
+from app.core import jsonio
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.redis import UNAVAILABLE, Purpose, client
@@ -266,7 +265,7 @@ async def emit(record: dict[str, Any]) -> bool:
         await bounded(
             # No MAXLEN: a length cap deletes the oldest entries whether the worker
             # has written them or not. The worker trims what it has acknowledged.
-            client(Purpose.STREAM).xadd(STREAM, {"json": orjson.dumps(record).decode()}),
+            client(Purpose.STREAM).xadd(STREAM, {"json": jsonio.dumps(record).decode()}),
             _HAND_OFF_LIMIT_S,
         )
         took = time.monotonic() - started

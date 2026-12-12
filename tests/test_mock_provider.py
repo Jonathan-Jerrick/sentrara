@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 
+from app.core import jsonio
 from app.modules.detect.patterns import find_spans
 from app.providers import mock
 
@@ -45,7 +45,7 @@ async def test_it_streams_openai_shaped_chunks_with_usage() -> None:
     async with mock.client().stream("POST", URL, json=body) as response:
         lines = [line async for line in response.aiter_lines() if line]
     assert lines[-1] == "data: [DONE]"
-    chunks = [orjson.loads(line[6:]) for line in lines[:-1]]
+    chunks = [jsonio.loads(line[6:]) for line in lines[:-1]]
     assert chunks[0]["choices"][0]["delta"]["role"] == "assistant"
     assert chunks[-1]["usage"]["completion_tokens"] > 0
     text = "".join((c["choices"] or [{}])[0].get("delta", {}).get("content") or "" for c in chunks)

@@ -22,9 +22,9 @@ import hashlib
 from dataclasses import dataclass
 from typing import Any
 
-import orjson
 from cryptography.exceptions import InvalidTag
 
+from app.core import jsonio
 from app.core.config import get_settings
 from app.core.crypto import Vault, open_value, seal_value
 from app.core.logging import get_logger
@@ -54,7 +54,7 @@ def fingerprint(*, model: str, payload: dict[str, Any], documents: str) -> str:
         "documents": documents,
         "params": {k: v for k, v in payload.items() if k not in _IGNORED},
     }
-    return hashlib.sha256(orjson.dumps(material, option=orjson.OPT_SORT_KEYS)).hexdigest()
+    return hashlib.sha256(jsonio.dumps(material, sort_keys=True)).hexdigest()
 
 
 def _scope(customer: str | None) -> str:
@@ -109,7 +109,7 @@ async def lookup(application_id: Any, customer: str | None, supplied: str) -> St
             key_hex=get_settings().credential_key,
             bound_to=_binding(application_id, customer, key),
         )
-        entry: dict[str, Any] = orjson.loads(opened or b"null")
+        entry: dict[str, Any] = jsonio.loads(opened or b"null")
         return Stored(
             fingerprint=str(entry["fingerprint"]),
             call_id=str(entry["call_id"]),
@@ -147,7 +147,7 @@ async def remember(
     }
     try:
         sealed = seal_value(
-            orjson.dumps(entry),
+            jsonio.dumps(entry),
             vault=Vault.IDEMPOTENCY,
             key_hex=get_settings().credential_key,
             bound_to=_binding(application_id, customer, key),
@@ -164,7 +164,7 @@ async def claim(
     key = _key(application_id, customer, supplied)
     entry = {"fingerprint": fingerprint, "call_id": str(call_id), "outcome": "", "pending": True}
     token = seal_value(
-        orjson.dumps(entry),
+        jsonio.dumps(entry),
         vault=Vault.IDEMPOTENCY,
         key_hex=get_settings().credential_key,
         bound_to=_binding(application_id, customer, key),

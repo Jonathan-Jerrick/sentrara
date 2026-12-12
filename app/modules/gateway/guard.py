@@ -23,8 +23,7 @@ from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Any
 
-import orjson
-
+from app.core import jsonio
 from app.core.logging import get_logger
 from app.modules.detect import redact
 from app.modules.detect.base import Span
@@ -94,7 +93,7 @@ class StreamGuard:
             "model": base.get("model", ""),
             "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
         }
-        return b"data: " + orjson.dumps(chunk) + b"\n\n"
+        return b"data: " + jsonio.dumps(chunk) + b"\n\n"
 
     def _ready(self) -> int | None:
         """Where to cut now, or None to keep holding."""
@@ -164,8 +163,8 @@ class StreamGuard:
             return [*self._release(final=True), frame] if not self.blocked else []
 
         try:
-            chunk = orjson.loads(data)
-        except orjson.JSONDecodeError:
+            chunk = jsonio.loads(data)
+        except jsonio.JSONDecodeError:
             return [frame]
         choices = chunk.get("choices") or []
         if not choices:

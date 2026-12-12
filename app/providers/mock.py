@@ -26,8 +26,8 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
-import orjson
 
+from app.core import jsonio
 from app.providers.registry import Provider
 
 STEER_PREFIX = "x-mock-"
@@ -127,7 +127,7 @@ async def _answer(request: httpx.Request) -> httpx.Response:
             headers={"retry-after": "7"} if status == 429 else None,
         )
 
-    payload: dict[str, Any] = orjson.loads(request.content or b"{}")
+    payload: dict[str, Any] = jsonio.loads(request.content or b"{}")
     pieces = _pieces(reply(payload, headers))
     ceiling = payload.get("max_tokens") or payload.get("max_completion_tokens")
     finish = "stop"
@@ -170,7 +170,7 @@ async def _answer(request: httpx.Request) -> httpx.Response:
             "model": model,
             "choices": [{"index": 0, "delta": delta, "finish_reason": reason}],
         }
-        return b"data: " + orjson.dumps(chunk) + b"\n\n"
+        return b"data: " + jsonio.dumps(chunk) + b"\n\n"
 
     async def events() -> AsyncIterator[bytes]:
         yield frame({"role": "assistant", "content": ""})
@@ -188,7 +188,7 @@ async def _answer(request: httpx.Request) -> httpx.Response:
                 "choices": [],
                 "usage": _usage(prompt_tokens, len(pieces), reasoning),
             }
-            yield b"data: " + orjson.dumps(usage) + b"\n\n"
+            yield b"data: " + jsonio.dumps(usage) + b"\n\n"
         yield b"data: [DONE]\n\n"
 
     return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=events())

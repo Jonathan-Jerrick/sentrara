@@ -21,13 +21,13 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-import orjson
 import pyotp
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
 from app import seed_traffic
+from app.core import jsonio
 from app.core.config import get_settings
 from app.core.crypto import mask, seal
 from app.core.passwords import hash_password
@@ -758,7 +758,7 @@ async def _privacy(
                     created_at=call.created_at + timedelta(seconds=2),
                     ciphertext=privacy_keys.seal(
                         data_key,
-                        orjson.dumps({"prompt": prompt, "answer": answer}),
+                        jsonio.dumps({"prompt": prompt, "answer": answer}),
                         privacy_keys.sample_binding(organization_id, customer.id, call.call_id),
                     ),
                     labels={

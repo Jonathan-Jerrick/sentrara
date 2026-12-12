@@ -95,15 +95,13 @@ SECURITY_HEADERS = {
     ),
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }
-# Only meaningful over https; a browser ignores it on plain http anyway.
-HSTS = "max-age=31536000"
 
 
-def protect[R: Response](request: Request, response: R) -> R:
+def protect[R: Response](response: R) -> R:
     for name, value in SECURITY_HEADERS.items():
         response.headers[name] = value
-    if request.url.scheme == "https":
-        response.headers["Strict-Transport-Security"] = HSTS
+    # Strict-Transport-Security is Caddy's alone: it terminates TLS, and a
+    # second copy from here made two headers on every proxied answer.
     return response
 
 
@@ -251,7 +249,7 @@ def create_app() -> FastAPI:
     # Registered last, so it wraps everything above: a refusal gets the headers too.
     @app.middleware("http")
     async def security_headers(request: Request, call_next: Any) -> Any:
-        return protect(request, await call_next(request))
+        return protect(await call_next(request))
 
     _handlers(app)
     app.include_router(chat_router)
@@ -414,7 +412,7 @@ def _handlers(app: FastAPI) -> None:
         logger.exception("unhandled exception", extra={"path": request.url.path})
         # Answered outside every middleware, so the headers are added here.
         error = AppError("An internal error occurred.")
-        return protect(request, render(request, error, request_id))
+        return protect(render(request, error, request_id))
 
     @app.exception_handler(PoolTimeout)
     async def unavailable(request: Request, exc: Exception) -> JSONResponse:

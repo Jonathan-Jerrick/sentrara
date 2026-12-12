@@ -6,10 +6,10 @@ from collections.abc import Iterator
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 from redis.asyncio import Redis
 
+from app.core import jsonio
 from app.db import redis as redis_module
 from app.db.redis import Purpose
 from app.modules.ledger import emit
@@ -39,7 +39,7 @@ async def ready(http: httpx.AsyncClient) -> tuple[str, str]:
 
 def stream_text(body: str) -> tuple[str, list[dict[str, Any]]]:
     frames = [f for f in body.split("\n\n") if f.startswith("data: ") and f != "data: [DONE]"]
-    chunks = [orjson.loads(f[6:]) for f in frames]
+    chunks = [jsonio.loads(f[6:]) for f in frames]
     text = "".join((c["choices"] or [{}])[0].get("delta", {}).get("content") or "" for c in chunks)
     return text, chunks
 
@@ -316,7 +316,7 @@ async def test_passages_an_app_puts_in_its_messages_reach_the_provider(
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
             return httpx.Response(200, json={"data": [{"id": "openai/gpt-oss-20b"}]})
-        bodies.append(orjson.loads(request.content))
+        bodies.append(jsonio.loads(request.content))
         return httpx.Response(
             200,
             json={
@@ -379,4 +379,4 @@ async def test_grounding_documents_never_reach_the_provider_or_the_ledger(
     # The groundedness check follows the call on the stream, scores only.
     assert (grounding["type"], grounding["call_id"]) == ("grounding", record["call_id"])
     for sent in (record, grounding):
-        assert "Late fee" not in orjson.dumps(sent).decode()
+        assert "Late fee" not in jsonio.dumps(sent).decode()

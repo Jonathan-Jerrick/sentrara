@@ -11,9 +11,9 @@ from collections.abc import Iterator
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 
+from app.core import jsonio
 from app.db import grants
 from app.db.redis import Purpose
 from app.db.redis import client as redis_client
@@ -74,7 +74,7 @@ async def test_a_blocked_turn_is_sometimes_disputed_by_its_customer() -> None:
     assert await after(sim, blocked) == "blocked"
     (filed,) = gateway.sent
     assert filed.url.path == "/v1/calls/c-1/disputes"
-    assert orjson.loads(filed.content)["user"] == sim.people[0].customer_id
+    assert jsonio.loads(filed.content)["user"] == sim.people[0].customer_id
 
     never = simulator(dispute_share=0.0)
     assert await after(never, blocked) == "blocked"

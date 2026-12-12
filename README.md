@@ -64,3 +64,37 @@ by digest.
 - Work happens on short-lived `feat/…` or `fix/…` branches, merged by pull
   request once CI passes.
 - Releases are tags such as `v0.1.0-beta.1`.
+
+## AWS
+
+The demo server runs in `ap-south-2` under the `sentrara` AWS profile; nothing
+holds an AWS access key. `infra/aws/sentrara.yaml` describes it as the
+CloudFormation stack `sentrara`. Every resource was created by hand first and
+then imported, so each one is retained if the stack is deleted:
+
+- the GitHub OIDC provider and the push role `sentrara-github-push`, which
+  trusts only `main` and `v*` tags of this repository;
+- the server role `sentrara-ec2` (Session Manager, ECR pull, put-only on the
+  backup bucket) and its instance profile;
+- the ECR repositories `sentrara/gateway`, `web` and `config`, with their
+  lifecycle rules;
+- the security group `sentrara-web` (80 and 443 only), the launch template
+  `sentrara` and the instance;
+- the backup bucket and its TLS-only policy.
+
+`infra/aws/stack.sh update` applies a template change as a change set. It
+refuses any change set that would replace or remove a resource. The instance
+stays on launch template version 1; a new version, such as new user data,
+takes effect only on a new instance. `infra/aws/stack.sh drift` runs drift
+detection on the stack and checks the budget below.
+
+### Outside the stack
+
+The cost budget `sentrara-monthly` is not in the stack. Budgets are a
+`us-east-1` resource and this stack is in `ap-south-2`, and the budget's alert
+subscriber is a personal email address that does not belong in a public
+template. Its specification: a monthly cost budget of 10 USD, actual-spend
+alerts at 50, 80 and 100 percent by email, tagged `project=sentrara`.
+`stack.sh drift` compares the live budget with that and fails on any
+difference. To change it, change it in the Budgets console, in `BUDGET` in
+`stack.sh` and here.

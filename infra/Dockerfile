@@ -9,7 +9,7 @@
 # ships, and the runtime stage checks that they did not.
 
 # Pinned by digest; see docker-compose.yml for how to update.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS uv
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS uv
 COPY --from=ghcr.io/astral-sh/uv:0.9.9@sha256:f6e3549ed287fee0ddde2460a2a74a2d74366f84b04aaa34c1f19fec40da8652 /uv /usr/local/bin/uv
 
 
@@ -86,7 +86,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 # ---------------------------------------------------------------------------
 # runtime
 # ---------------------------------------------------------------------------
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 # Debian's fixes for CVE-2026-124851 (zstd), CVE-2026-107494 and CVE-2026-124709
 # (OpenSSL), until the pinned base image is rebuilt with them
 # (infra/scan.sh fails on fixable HIGH and CRITICAL findings in every image).

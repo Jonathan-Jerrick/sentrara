@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: false
@@ -69,7 +69,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: console/.nvmrc
           package-manager-cache: false
@@ -99,7 +99,7 @@ jobs:
           # A model change means a new lock entry; the cache follows it.
           key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: false
@@ -152,7 +152,7 @@ jobs:
           path: infra/models
           key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
           fail-on-cache-miss: true
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: false
@@ -195,7 +195,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: false
@@ -248,11 +248,11 @@ jobs:
           path: infra/models
           key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
           fail-on-cache-miss: true
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: console/.nvmrc
           package-manager-cache: false
@@ -512,7 +512,7 @@ jobs:
           path: infra/models
           key: models-${{ hashFiles('infra/models.lock.json', 'app/ml/registry.py', 'infra/fetch_models.py') }}
           fail-on-cache-miss: true
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
